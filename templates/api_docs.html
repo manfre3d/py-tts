@@ -97,9 +97,11 @@
     <div class="rounded p-4" style="background:rgba(46,125,50,0.15);border:1px solid rgba(46,125,50,0.4);">
         <h6 class="mb-2">Notes</h6>
         <ul class="mb-0 small" style="opacity:0.8;">
-            <li>The <code>/api/convert</code> endpoint is synchronous. Large documents (&gt;50 pages) may take 30–60 seconds.</li>
+            <li>The <code>/api/convert</code> endpoint is synchronous. Text is split into ~500-character chunks and each chunk is one TTS request, so processing time scales with document length.</li>
+            <li>AI text cleanup is <strong>not</strong> applied to API requests — it is a web-interface option only.</li>
             <li>For real-time progress updates, use the web interface which streams progress via Server-Sent Events.</li>
-            <li>No authentication is required. Rate limiting is enforced by the underlying TTS API.</li>
+            <li>Uploads larger than 16 MB are rejected by the server with <code>413</code>.</li>
+            <li>No authentication is required. Rate limiting is enforced by the underlying gTTS (Google Translate) endpoint.</li>
         </ul>
     </div>
 </div>

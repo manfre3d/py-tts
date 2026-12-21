@@ -1,9 +1,9 @@
-# py-tts — PDF to Speech
+# Viva Voce
 
-**py-tts** converts PDF, DOCX, and TXT documents to MP3 audio using text-to-speech. Built with Flask.
+**Viva Voce** (repository `py-tts`) turns PDF, DOCX, and TXT documents into MP3 audio you can listen to, using text-to-speech. Built with Flask.
 
 <p align="center">
-    <img src="static/assets/preview.png" alt="py-tts app preview">
+    <img src="static/assets/preview.png" alt="Viva Voce app preview">
 </p>
 
 ## Features

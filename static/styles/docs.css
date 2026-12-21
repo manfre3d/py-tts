@@ -1,0 +1,144 @@
+/* The API reference. */
+
+.docs {
+  max-width: 1440px;
+  padding: 34px var(--gutter) 80px;
+}
+
+.docs h1 {
+  margin-top: 72px;
+  font-size: clamp(42px, 4.58vw, 66px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -.015em;
+}
+
+.docs-lead {
+  max-width: 52ch;
+  margin-top: 20px;
+  color: var(--pine);
+  font-size: 19px;
+}
+
+.docs section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px 56px;
+  align-items: start;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 2px solid var(--vinyl);
+}
+
+.docs h2,
+.docs h3 {
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.docs h2 {
+  grid-column: 1 / -1;
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+.docs h3 {
+  font-size: 17px;
+}
+
+.docs h3:not(:first-child) {
+  margin-top: 28px;
+}
+
+.docs section p,
+.docs section li {
+  max-width: 62ch;
+}
+
+.docs section p + p,
+.docs h3 + p,
+.docs h3 + ul {
+  margin-top: 10px;
+}
+
+.docs ul {
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+}
+
+.docs code,
+.docs pre {
+  font-family: var(--mono);
+}
+
+.docs :not(pre) > code {
+  font-size: .88em;
+  overflow-wrap: anywhere;
+}
+
+.docs th > code {
+  overflow-wrap: normal;
+}
+
+.docs pre {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border-radius: 2px;
+  background: var(--vinyl);
+  color: var(--groove);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.docs table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.docs th,
+.docs td {
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--grey);
+  text-align: left;
+  vertical-align: top;
+}
+
+.docs th {
+  font-weight: 700;
+}
+
+.docs thead th {
+  border-bottom: 2px solid var(--vinyl);
+}
+
+.docs td:last-child,
+.docs th:last-child {
+  padding-right: 0;
+}
+
+.docs-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 899px) {
+  .docs {
+    --gutter: clamp(20px, 5vw, 40px);
+
+    padding-top: 20px;
+  }
+
+  .docs h1 {
+    margin-top: 48px;
+  }
+
+  .docs section {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 40px;
+  }
+}

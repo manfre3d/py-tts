@@ -1,0 +1,740 @@
+/* The app page: layout, the three screens and the record. */
+
+/* ---------- Layout ---------- */
+
+.layout {
+  --side: clamp(480px, 41.67vw, 800px);
+  --room: calc(100vw - var(--side));
+  /* In narrow windows the record runs off the right edge, but never so far
+     that the needle, at about 80% of its width, is lost */
+  --disc: max(440px, min(90vh, max(var(--room) - 30px, min(620px, (var(--room) - 10px) * 1.16))));
+
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  padding: 34px 0 40px var(--gutter);
+}
+
+.main {
+  width: min(100% - 20px, 536px);
+  margin-block: auto;
+  padding-top: 30px;
+}
+
+.deck {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#disc {
+  position: absolute;
+  top: 50%;
+  left: max(10px, (100% - var(--disc)) / 2 - 5px);
+  width: var(--disc);
+  height: var(--disc);
+  transform: translateY(-50%);
+  overflow: visible;
+}
+
+.screen {
+  display: none;
+}
+
+[data-screen="start"] .screen-start,
+[data-screen="processing"] .screen-processing,
+[data-screen="result"] .screen-result {
+  display: block;
+}
+
+h1,
+.status {
+  max-width: 9ch;
+  font-size: clamp(56px, 4.58vw, 84px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -.015em;
+}
+
+.status {
+  font-size: clamp(50px, 4.03vw, 74px);
+}
+
+/* ---------- Message ---------- */
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  max-width: 470px;
+  margin-bottom: 28px;
+  padding: 16px 18px;
+  border-radius: 2px;
+  background: var(--label);
+  line-height: 1.35;
+}
+
+.notice p {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* An orange ring would vanish on the orange plate */
+.notice :focus-visible {
+  box-shadow: none;
+}
+
+/* ---------- Start ---------- */
+
+.lead {
+  max-width: 34ch;
+  margin-top: 20px;
+  color: var(--pine);
+  font-size: 19px;
+}
+
+.sample {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 36px;
+}
+
+.sample-meta {
+  max-width: 22ch;
+  color: var(--pine);
+  font-size: 15px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.upload-form {
+  max-width: 470px;
+  margin-top: 28px;
+}
+
+.drop-zone {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0;
+  border-block: 2px solid var(--vinyl);
+}
+
+.drop-zone > div {
+  min-width: 0;
+}
+
+#file-name,
+#file-meta {
+  display: block;
+}
+
+#file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#file-meta {
+  color: var(--pine);
+  font-size: 15px;
+}
+
+.file-label {
+  flex: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+#file-input:focus-visible + .file-label {
+  outline: 3px solid var(--vinyl);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--label);
+}
+
+#file-input:disabled + .file-label {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.drop-zone.is-over {
+  background: var(--vinyl);
+  box-shadow: -16px 0 0 var(--vinyl), 16px 0 0 var(--vinyl);
+  color: var(--sage);
+}
+
+.drop-zone.is-over #file-meta {
+  color: var(--line);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--pine);
+  font-size: 15px;
+}
+
+.field + .field {
+  margin-top: 14px;
+}
+
+select {
+  appearance: none;
+  min-width: 0;
+  padding: 8px 38px 8px 14px;
+  border: 2px solid var(--vinyl);
+  border-radius: 2px;
+  background: var(--sage) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231E2421' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 8px;
+  color: var(--vinyl);
+  cursor: pointer;
+}
+
+input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--vinyl);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked {
+  background: var(--vinyl);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--sage);
+  clip-path: polygon(0 53%, 14% 39%, 37% 62%, 86% 11%, 100% 25%, 37% 90%);
+}
+
+.field input[type="checkbox"] + label {
+  cursor: pointer;
+}
+
+select:disabled,
+input[type="checkbox"]:disabled {
+  border-color: var(--grey);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+input[type="checkbox"]:disabled:checked {
+  background: var(--grey);
+}
+
+input[type="checkbox"]:disabled + label {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+#convert {
+  margin-top: 22px;
+}
+
+/* With a file chosen, converting it is the main action */
+.screen-start:has(#convert:not([hidden])) .sample .btn:not(:hover) {
+  background: none;
+  color: var(--vinyl);
+}
+
+@media (hover: hover) {
+  .file-label:hover {
+    text-decoration-thickness: 3px;
+  }
+
+  select:hover:enabled,
+  input[type="checkbox"]:hover:enabled {
+    border-color: var(--pine);
+  }
+}
+
+/* ---------- Processing ---------- */
+
+.meter {
+  display: flex;
+  gap: 4px;
+  max-width: 470px;
+  height: 12px;
+  margin-top: 28px;
+}
+
+/* More than 20 parts: keep the bars wider than the gaps */
+.meter:has(> :nth-child(21)) {
+  gap: 2px;
+}
+
+.meter:empty,
+.meter:has(> .fill) {
+  background: var(--line);
+}
+
+.meter i {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--line);
+}
+
+.meter i.done {
+  background: var(--vinyl);
+}
+
+.meter i.now {
+  background: var(--label);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.meter i.fill {
+  flex: none;
+  background: var(--vinyl);
+}
+
+@keyframes pulse {
+  50% { opacity: .5; }
+}
+
+.meta {
+  color: var(--pine);
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+#cutting-meta {
+  max-width: 470px;
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+.steps {
+  display: grid;
+  gap: 9px;
+  margin-top: 26px;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pine);
+}
+
+.steps li::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.steps li.todo::before {
+  border: 2px solid var(--pine);
+  transform: scale(.75);
+}
+
+.steps li.ok {
+  color: var(--vinyl);
+}
+
+.steps li.ok::before {
+  border-radius: 0;
+  background: var(--vinyl);
+  clip-path: polygon(0 53%, 14% 39%, 37% 62%, 86% 11%, 100% 25%, 37% 90%);
+}
+
+.steps li.cur {
+  color: var(--vinyl);
+  font-weight: 700;
+}
+
+.steps li.cur::before {
+  background: var(--label);
+}
+
+/* ---------- Result ---------- */
+
+#track-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 470px;
+  overflow: hidden;
+}
+
+/* The phrase changes while playing: the reserved lines keep the controls still */
+.reading {
+  max-width: 470px;
+  min-height: 7.5em;
+  margin-top: 16px;
+  font: italic 400 38px/1.25 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+/* Shadows, unlike padding, do not push the words around as the mark moves */
+.reading-word {
+  background: var(--label);
+  box-shadow: -.1em 0 0 var(--label), .1em 0 0 var(--label);
+  color: var(--vinyl);
+}
+
+.reading-word:empty {
+  box-shadow: none;
+}
+
+.reading-after {
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.btn-play {
+  width: 78px;
+  height: 78px;
+  padding: 0;
+  border-color: var(--label);
+  border-radius: 50%;
+  background: var(--label);
+  color: var(--vinyl);
+}
+
+.btn-play svg {
+  width: 26px;
+  height: 26px;
+}
+
+#play .icon-pause,
+#play.is-playing .icon-play {
+  display: none;
+}
+
+#play.is-playing .icon-pause {
+  display: block;
+}
+
+.time {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.speed {
+  display: flex;
+  border: 2px solid var(--vinyl);
+  border-radius: 2px;
+}
+
+.speed button {
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speed button[aria-pressed="true"] {
+  background: var(--vinyl);
+  color: var(--sage);
+}
+
+.speed button:focus-visible {
+  position: relative;
+}
+
+/* A square stylus on a flat groove. The thumb's border image paints both sides
+   of the track, so the played part needs no script. */
+.seek {
+  --thumb: 20px;
+  --groove-height: 6px;
+  --thumb-face: inset 0 0 0 3px var(--vinyl), inset 0 0 0 20px var(--label);
+  --played: linear-gradient(90deg, var(--vinyl) 50%, var(--line) 0) 0 1 /
+    calc(50% - var(--groove-height) / 2) 100vw / 0 100vw;
+
+  display: block;
+  appearance: none;
+  width: 100%;
+  max-width: 506px;
+  height: 28px;
+  margin-top: 18px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+}
+
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 0;
+  border-image: var(--played);
+  box-shadow: var(--thumb-face);
+}
+
+.seek::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 0;
+  border-image: var(--played);
+  box-shadow: var(--thumb-face);
+}
+
+.after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+@media (hover: hover) {
+  .btn-play:hover {
+    border-color: var(--vinyl);
+    background: var(--vinyl);
+    color: var(--label);
+  }
+
+  .speed button:hover:enabled:not([aria-pressed="true"]) {
+    background: var(--line);
+  }
+}
+
+.btn-play:disabled {
+  border-color: var(--line);
+  background: var(--line);
+  color: var(--muted);
+}
+
+.speed button:disabled,
+.seek:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* ---------- Record ---------- */
+
+.disc-vinyl {
+  fill: var(--vinyl);
+}
+
+/* On the group, so attributes set on the rings still win */
+#disc-rings {
+  fill: none;
+  stroke: #2A322E;
+}
+
+.disc-text {
+  fill: #C9CFC9;
+  font: 500 14.5px var(--sans);
+  letter-spacing: .02em;
+}
+
+.disc-label {
+  fill: var(--label);
+}
+
+.disc-label-name,
+.disc-label-line {
+  fill: var(--vinyl);
+  font: 500 12px var(--sans);
+}
+
+.disc-label-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.disc-hole {
+  fill: var(--sage);
+}
+
+/* ---------- Short windows ---------- */
+
+@media (min-width: 768px) and (max-height: 820px) {
+  .side {
+    padding-block: 24px;
+  }
+
+  .main {
+    padding-top: 20px;
+  }
+
+  h1,
+  .status {
+    font-size: 48px;
+  }
+
+  .lead {
+    margin-top: 14px;
+    font-size: 17px;
+  }
+
+  .sample,
+  .upload-form,
+  .controls {
+    margin-top: 22px;
+  }
+
+  .reading {
+    font-size: 32px;
+  }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+/* ---------- Phones and upright tablets: half a record on top ---------- */
+
+@media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) {
+  .layout {
+    --gutter: 20px;
+    --disc: clamp(460px, 143.6vw, 560px);
+    --deck: min(92px + .568 * var(--disc), 72vh);
+
+    display: flex;
+    flex-direction: column;
+  }
+
+  .side {
+    order: 2;
+    min-height: 0;
+    padding: 28px var(--gutter) 34px;
+  }
+
+  .topbar {
+    position: absolute;
+    top: 20px;
+    left: var(--gutter);
+    right: var(--gutter);
+    z-index: 1;
+  }
+
+  .main {
+    width: min(100%, 536px);
+    margin: 0 auto;
+    padding-top: 0;
+  }
+
+  .deck {
+    position: relative;
+    order: 1;
+    height: var(--deck);
+  }
+
+  #disc {
+    top: 92px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  h1,
+  .status {
+    font-size: 42px;
+  }
+
+  .lead {
+    margin-top: 12px;
+    font-size: 17px;
+  }
+
+  .sample {
+    flex-wrap: wrap;
+    margin-top: 22px;
+  }
+
+  .meter {
+    margin-top: 18px;
+  }
+
+  .steps {
+    margin-top: 18px;
+    font-size: 15px;
+  }
+
+  /* Below 16px iOS zooms the page when the select opens */
+  select {
+    font-size: 16px;
+    padding-block: 9px;
+  }
+
+  .reading {
+    margin-top: 8px;
+    font-size: 28px;
+  }
+
+  .controls {
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+  }
+
+  .speed button {
+    padding-block: 11px;
+  }
+
+  .after .btn {
+    padding: 13px 12px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+  .layout {
+    --gutter: 40px;
+    --disc: 86vw;
+  }
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"],
+  .seek,
+  .seek::-webkit-slider-thumb {
+    appearance: auto;
+  }
+
+  .meter i.done,
+  .meter i.now,
+  .meter i.fill,
+  .steps li::before,
+  .speed button[aria-pressed="true"] {
+    forced-color-adjust: none;
+  }
+}

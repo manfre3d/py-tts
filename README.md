@@ -9,11 +9,12 @@
 ## Features
 
 - **The document as a record**: the text is engraved on a spiral and turns under the needle, word by word, while the MP3 plays
+- **A record you can touch**: click a word to hear it from there, or turn the record to move back and forth
 - **Sample without keys or network**: `/sample` opens a recording that ships with the repo
-- **Real-time progress** via Server-Sent Events, one part at a time
+- **Real-time progress** via Server-Sent Events: the needle cuts the text word by word, with the time left
 - **Three English accents**: British, American, Australian
 - **AI text cleanup** (optional): GPT-4o-mini removes headers, page numbers, and PDF extraction artifacts before conversion
-- **Native audio player** with seek, 0.75× to 2× speed, and MP3 download
+- **Native audio player** with seek, 10-second skips, space bar, 0.75× to 2× speed, and MP3 download
 - **PDF, DOCX and TXT** files, up to 16 MB
 - **REST API**: `POST /api/convert` returns an MP3
 - No front-end framework, build step or CDN: native ES modules and self-hosted fonts
@@ -118,7 +119,7 @@ curl -X POST http://localhost:5000/api/convert \
 ## Architecture
 
 ```
-server.py                    Flask routes: /, /sample, /upload, /preview, /progress/<id> (SSE), /reset, /api/*, /api-docs
+server.py                    Flask routes: /, /sample, /track, /upload, /preview, /progress/<id> (SSE), /reset, /api/*, /api-docs
 utility.py                   Text extraction (PDF/DOCX/TXT), splitting, accents, gTTS pipeline
 track.py                     Track metadata: title, accent, words, and the start and duration of each part
 jobs.py                      In-process job registry (uuid → queue.Queue)
@@ -128,21 +129,21 @@ templates/                   base.html (layout), index.html (start, processing a
 static/styles/               style.css (fonts, tokens, shared parts), app.css, docs.css
 static/scripts/main.js       Wires the screens, browser history and notices
 static/scripts/upload.js     File selection, upload and SSE client
-static/scripts/cutting.js    Conversion progress
+static/scripts/cutting.js    Conversion progress, pace of the needle and time left
 static/scripts/player.js     Player on a native <audio> element
-static/scripts/timeline.js   Playback time → current word and phrase
-static/scripts/disc.js       Draws and turns the record; spiral.js holds its geometry
+static/scripts/timeline.js   Playback time ↔ position in the text, current word and phrase
+static/scripts/disc.js       Draws and turns the record, moves the arm, follows the hand; spiral.js holds the geometry
 ```
 
 The upload flow:
 1. `POST /upload` — extracts text synchronously, starts a background thread, returns `{job_id}` in HTTP 202
 2. `GET /progress/<job_id>` — SSE stream; the client receives `{status: "cleaning"}` when AI cleanup runs, `{parts}` with the text about to be recorded, a `{chunk, total}` event for each finished part, then `{done: true}`. A failure sends `{error, code}`, where `code` is `busy` when gTTS throttles
-3. On `done`, the browser loads `/`, which opens the player on the new recording
+3. On `done`, the browser reads the new recording from `GET /track` and opens the player without reloading
 
 Text is split into parts of up to 500 characters (`textwrap.wrap`); each part becomes one gTTS request, and the
 results are concatenated byte-wise into the final MP3. Conversion time scales linearly with the number of parts.
 
-The record holds about 1,400 characters. Longer documents show the stretch of text around the current word.
+The record holds up to 3,000 characters, depending on how wide they are. Longer documents show the stretch of text around the current word.
 
 Uploads are written to a private temporary directory and deleted right after extraction. Generated audio and its
 metadata live at `static/assets/<job_id>.mp3` and `.json`, and are deleted when the user resets.

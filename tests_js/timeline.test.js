@@ -36,3 +36,24 @@ test('text without punctuation is split into bounded phrases', () => {
   const { start, end } = long.phraseAt(long.wordAt(30));
   assert.ok(end - start < 160);
 });
+
+test('long sentences are split at a comma', () => {
+  const text = 'So she was considering in her own mind as well as she could, whether the pleasure would be worth the trouble.';
+  const long = createTimeline({ parts: [{ text, start: 0, duration: 10 }] });
+  const { start, end } = long.phraseAt(long.wordAt(0));
+  assert.equal(text.slice(start, end), 'So she was considering in her own mind as well as she could,');
+});
+
+test('a character gives back the time at which it is read', () => {
+  for (const seconds of [0, 3.3, 9.9, 10, 12.5]) {
+    assert.ok(Math.abs(timeline.timeAt(timeline.charAt(seconds)) - seconds) < 1e-9);
+  }
+  assert.equal(timeline.timeAt(-5), 0);
+  assert.equal(timeline.timeAt(999), 15);
+});
+
+test('picking a word lands on that word', () => {
+  for (const { index, 0: word } of timeline.text.matchAll(/\S+/g)) {
+    assert.equal(slice(timeline.wordAt(timeline.timeAt(index + 0.5))), word);
+  }
+});

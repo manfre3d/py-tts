@@ -90,9 +90,10 @@ export function createUpload(disc, { onSelect, onClear, onStart, onEvent, onDone
   const dropZone = byId('drop-zone');
   const fileName = byId('file-name');
   const fileMeta = byId('file-meta');
+  const fileLabel = byId('file-label');
   const voice = byId('voice');
   const convert = byId('convert');
-  const empty = { name: fileName.textContent, meta: fileMeta.textContent };
+  const empty = { name: fileName.textContent, meta: fileMeta.textContent, label: fileLabel.textContent };
 
   let selected = null;
   const preview = latestOnly((file, signal) => post('/preview', { doc_pdf: file }, signal));
@@ -100,12 +101,12 @@ export function createUpload(disc, { onSelect, onClear, onStart, onEvent, onDone
   function showFile(name, meta) {
     fileName.textContent = name;
     fileMeta.textContent = meta;
+    fileLabel.textContent = selected ? 'Change file' : empty.label;
     convert.hidden = !selected;
+    document.body.toggleAttribute('data-file-chosen', Boolean(selected));
   }
 
-  function showLabel() {
-    disc.setLabel(discLabel({ ...selected, accent: voice.value }));
-  }
+  const label = () => discLabel({ ...selected, accent: voice.value });
 
   async function select(file) {
     const problem = checkFile(file);
@@ -122,8 +123,7 @@ export function createUpload(disc, { onSelect, onClear, onStart, onEvent, onDone
       const { parts, word_count: words } = reply.value;
       selected = { file, filename: file.name, words, parts };
       showFile(file.name, formatWords(words));
-      showLabel();
-      disc.showIdle(parts.join(' '));
+      disc.changeRecord(label(), parts.join(' '));
     } catch (error) {
       showFile(empty.name, empty.meta);
       onClear();
@@ -151,7 +151,7 @@ export function createUpload(disc, { onSelect, onClear, onStart, onEvent, onDone
   });
 
   voice.addEventListener('change', () => {
-    if (selected) showLabel();
+    if (selected) disc.setLabel(label());
   });
 
   byId('upload-form').addEventListener('submit', async (event) => {

@@ -17,14 +17,18 @@
 
       <section class="screen screen-start">
         <h1>Press your document into sound.</h1>
-        <p class="lead">Give it a PDF, Word or text file. Every line becomes a groove, and the record is an MP3 you can play or download.</p>
+        <div class="intro">
+          <div>
+            <p class="lead">Give it a PDF, Word or text file. Every line becomes a groove, and the record is an MP3 you can play or download.</p>
 
-        <div class="sample">
-          <a class="btn" href="/sample" data-play-sample>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z" fill="currentColor"/></svg>
-            Play the sample
-          </a>
-          <p id="sample-meta" class="sample-meta"></p>
+            <div class="sample">
+              <a class="btn" href="/sample" data-play-sample>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z" fill="currentColor"/></svg>
+                Play the sample
+              </a>
+              <p id="sample-meta" class="sample-meta"></p>
+            </div>
+          </div>
         </div>
 
         <form id="upload-form" class="upload-form">
@@ -60,6 +64,7 @@
       <section class="screen screen-processing">
         <h2 id="cutting-status" class="status" role="status" tabindex="-1">Reading your file</h2>
         <div id="meter" class="meter" role="progressbar" aria-label="Parts recorded" aria-valuemin="0"></div>
+        <p id="cutting-left" class="cutting-left"></p>
         <p id="cutting-meta" class="meta"></p>
         <ul id="steps" class="steps">
           <li data-step="read">Text read from the file</li>
@@ -78,14 +83,26 @@
             <svg class="icon-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z" fill="currentColor"/></svg>
             <svg class="icon-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" fill="currentColor"/></svg>
           </button>
+          {% for seconds, label in [(-10, "Back 10 seconds"), (10, "Forward 10 seconds")] %}
+          <button type="button" class="skip" data-skip="{{ seconds }}" aria-label="{{ label }}">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <g {% if seconds > 0 %}transform="matrix(-1 0 0 1 32 0)"{% endif %}>
+                <path d="M9.5 8.5A11.5 11.5 0 1 1 4.6 16" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                <path d="M10.5 2.5v9l-7.5-4.5z" fill="currentColor"/>
+              </g>
+              <text x="16" y="21" text-anchor="middle">10</text>
+            </svg>
+          </button>
+          {% endfor %}
           <span class="time"><span id="time-current">0:00</span> / <span id="time-total">0:00</span></span>
-          <div id="speed" class="speed" role="group" aria-label="Speed">
-            {% for rate in ["0.75", "1", "1.25", "1.5", "2"] %}
-            <button type="button" data-rate="{{ rate }}" aria-pressed="{{ 'true' if rate == '1' else 'false' }}">{{ rate }}&times;</button>
-            {% endfor %}
-          </div>
         </div>
         <input type="range" id="seek" class="seek" min="0" max="100" value="0" step="0.1" aria-label="Position" />
+
+        <div id="speed" class="speed" role="group" aria-label="Speed">
+          {% for rate in ["0.75", "1", "1.25", "1.5", "2"] %}
+          <button type="button" data-rate="{{ rate }}" aria-pressed="{{ 'true' if rate == '1' else 'false' }}">{{ rate }}&times;</button>
+          {% endfor %}
+        </div>
 
         <div class="after">
           <a id="download" class="btn btn-line" download>Download MP3</a>
@@ -97,20 +114,22 @@
   </div>
 
   <div class="deck">
-    <svg id="disc" viewBox="0 0 880 880" aria-hidden="true">
-      <g id="disc-spin">
-        <circle class="disc-vinyl" cx="440" cy="440" r="436"/>
-        <g id="disc-rings"></g>
-        <path id="disc-spiral" fill="none"/>
-        <text class="disc-text"><textPath id="disc-text" href="#disc-spiral"></textPath></text>
-        <circle class="disc-label" cx="440" cy="440" r="132"/>
-        <text class="disc-label-name" id="disc-label-name" x="440" y="410" text-anchor="middle"></text>
-        <text class="disc-label-line" id="disc-label-detail" x="440" y="428" text-anchor="middle"></text>
-        <text class="disc-label-line" id="disc-label-side" x="440" y="482" text-anchor="middle"></text>
-        <circle class="disc-hole" cx="440" cy="440" r="7"/>
-      </g>
-      <g id="disc-arm"></g>
-    </svg>
+    <div id="disc" aria-hidden="true">
+      <div id="disc-spin">
+        <svg viewBox="0 0 880 880">
+          <circle class="disc-vinyl" cx="440" cy="440" r="436"/>
+          <g id="disc-rings"></g>
+          <path id="disc-spiral" fill="none"/>
+          <text class="disc-text"><textPath id="disc-text" href="#disc-spiral"></textPath></text>
+          <circle class="disc-label" cx="440" cy="440" r="132"/>
+          <text class="disc-label-name" id="disc-label-name" x="440" y="410" text-anchor="middle"></text>
+          <text class="disc-label-line" id="disc-label-detail" x="440" y="428" text-anchor="middle"></text>
+          <text class="disc-label-line" id="disc-label-side" x="440" y="482" text-anchor="middle"></text>
+          <circle class="disc-hole" cx="440" cy="440" r="7"/>
+        </svg>
+      </div>
+      <div id="disc-arm"><svg viewBox="0 0 880 880"></svg></div>
+    </div>
   </div>
 </div>
 {% endblock %}

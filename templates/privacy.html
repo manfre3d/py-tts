@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Privacy, PDF to Speech{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='styles/docs.css') }}" />{% endblock %}
+
+{% block content %}
+<div class="docs">
+  <header class="topbar">
+    <a class="brand" href="/">PDF to Speech</a>
+    <a class="topbar-link" href="/">Back to the app</a>
+  </header>
+
+  <main>
+    <h1>Privacy</h1>
+    <p class="docs-lead">This is a personal demo. To create the voice, the whole text of your document is sent to Google, so don't upload anything confidential or about other people.</p>
+
+    <section>
+      <h2>Where your text goes</h2>
+      <p>Google always receives the text, through Google Translate, and handles it under its own <a href="https://policies.google.com/privacy">privacy policy</a>. OpenAI receives it only if you choose the AI clean-up, and <a href="https://developers.openai.com/api/docs/guides/your-data">keeps it for up to 30 days</a> by default.</p>
+      <p>The site is hosted by <a href="https://render.com/privacy">Render</a>, whose logs keep technical data such as your IP address for up to 30 days. All three companies can process data outside the European Economic Area.</p>
+    </section>
+
+    <section>
+      <h2>What this site keeps</h2>
+      <p>Your file is deleted as soon as its text is read. The text and the recording are deleted about {{ keep_hours }} hours after the conversion, plus the length of the recording, or when you choose “Convert another file”. Only your browser can open them.</p>
+      <p>One session cookie links your browser to its recording. There are no accounts, ads or analytics. Your data is used only to do the conversion you ask for and, for technical data, to keep the site working and secure.</p>
+    </section>
+
+    <section>
+      <h2>Contact and rights</h2>
+      <p>The site is run by the author of <a href="https://manfredipiraino.com/#contacts">manfredipiraino.com</a>. Write there to see, correct or delete your data, or to object to its use.</p>
+      <p>You can also complain to your data protection authority, in Italy the <a href="https://www.garanteprivacy.it">Garante</a>.</p>
+    </section>
+  </main>
+</div>
+{% endblock %}

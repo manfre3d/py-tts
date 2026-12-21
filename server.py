@@ -1,5 +1,5 @@
 from flask import (
-    Flask, render_template, request, session,
+    Flask, abort, render_template, request, session,
     jsonify, url_for, Response, stream_with_context, send_file,
 )
 from utility import (
@@ -9,9 +9,11 @@ from utility import (
 from track import build_track, save_track, load_track
 from jobs import create_job, push, get_queue, cleanup
 import ai_cleanup
+import recordings
 import io
 import os
 import json
+import secrets
 import threading
 import tempfile
 from dotenv import load_dotenv
@@ -19,9 +21,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ALLOWED_EXTENSIONS = {'pdf', 'txt', 'docx'}
-AUDIO_DIR = 'static/assets'
 SAMPLE_TRACK = 'static/samples/alice/alice.json'
 SAMPLE_AUDIO = 'samples/alice/alice.mp3'
+QUEUE_SECONDS = 5 * 60
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
@@ -29,8 +31,15 @@ app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 app.secret_key = os.getenv("SECRET_KEY")
 if not app.secret_key:
     import warnings
-    warnings.warn("SECRET_KEY not set; using insecure dev key — set it in .env for production")
-    app.secret_key = "dev-insecure-key-change-in-production"
+    warnings.warn("SECRET_KEY not set; using a random key, so sessions end when the server restarts")
+    app.secret_key = secrets.token_hex(32)
+
+app.config.update(
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(os.getenv("RENDER")),
+)
+
+recordings.start_sweeper()
 
 
 def allowed_file(filename):
@@ -52,29 +61,18 @@ def read_upload(file_doc):
     return text
 
 
-def audio_path(job_id):
-    return f'{AUDIO_DIR}/{job_id}.mp3'
-
-
-def track_path(job_id):
-    return f'{AUDIO_DIR}/{job_id}.json'
-
-
-def safe_delete_audio():
+def delete_session_recording():
     job_id = session.get("job_id")
-    if not job_id:
-        return
-    for path in (audio_path(job_id), track_path(job_id)):
-        if os.path.exists(path):
-            os.remove(path)
+    if job_id:
+        recordings.delete(job_id)
 
 
 def load_session_track():
     job_id = session.get("job_id")
-    if not job_id or not os.path.isfile(track_path(job_id)):
+    if not job_id or not os.path.isfile(recordings.track_path(job_id)):
         return None
-    track = load_track(track_path(job_id))
-    track["audio_url"] = url_for('static', filename=f'assets/{job_id}.mp3')
+    track = load_track(recordings.track_path(job_id))
+    track["audio_url"] = url_for('recording', job_id=job_id)
     return track
 
 
@@ -104,9 +102,9 @@ def _conversion_worker(job_id, text, filename, accent, use_ai):
         def on_progress(i, n):
             push(job_id, {"chunk": i, "total": n})
 
-        os.makedirs(AUDIO_DIR, exist_ok=True)
-        parts = text_to_speech(text, accent, audio_path(job_id), on_progress)
-        save_track(build_track(filename, filename, accent, parts), track_path(job_id))
+        os.makedirs(recordings.RECORDINGS_DIR, exist_ok=True)
+        parts = text_to_speech(text, accent, recordings.audio_path(job_id), on_progress)
+        save_track(build_track(filename, filename, accent, parts), recordings.track_path(job_id))
         push(job_id, {"done": True})
     except VoiceServiceBusy as e:
         push(job_id, {"error": str(e), "code": "busy"})
@@ -115,6 +113,11 @@ def _conversion_worker(job_id, text, filename, accent, use_ai):
     except Exception:
         app.logger.exception("Conversion failed")
         push(job_id, {"error": "The conversion failed. Try again in a minute.", "code": "failed"})
+    finally:
+        # The queue holds the text: drop it even if nobody ever follows the progress
+        timer = threading.Timer(QUEUE_SECONDS, cleanup, [job_id])
+        timer.daemon = True
+        timer.start()
 
 
 @app.route("/", methods=["GET"])
@@ -131,6 +134,23 @@ def track():
     if recording is None:
         return jsonify(error="No recording"), 404
     return jsonify(recording)
+
+
+@app.route("/recordings/<job_id>.mp3")
+def recording(job_id):
+    path = os.path.abspath(recordings.audio_path(job_id))
+    if session.get("job_id") != job_id or not os.path.isfile(path):
+        abort(404)
+    response = send_file(path, mimetype="audio/mpeg", conditional=True, max_age=0)
+    response.cache_control.private = True
+    # It carries the name of the file on disk, which Chrome prefers to the one in the page
+    response.headers.remove("Content-Disposition")
+    return response
+
+
+@app.route("/privacy")
+def privacy():
+    return render_template("privacy.html", keep_hours=recordings.KEEP_SECONDS // 3600)
 
 
 @app.route("/sample")
@@ -152,6 +172,7 @@ def upload():
     accent = resolve_accent(request.form.get("voice")) or DEFAULT_VOICE
     use_ai = request.form.get("use_ai_cleanup") == "true"
 
+    delete_session_recording()
     job_id = create_job()
     session["job_id"] = job_id
 
@@ -167,7 +188,7 @@ def upload():
 
 @app.route("/progress/<job_id>")
 def progress(job_id):
-    q = get_queue(job_id)
+    q = get_queue(job_id) if session.get("job_id") == job_id else None
     if q is None:
         return jsonify(error="Job not found"), 404
 
@@ -208,7 +229,7 @@ def preview():
 
 @app.route("/reset", methods=["POST"])
 def reset():
-    safe_delete_audio()
+    delete_session_recording()
     session.pop("job_id", None)
     return jsonify(success=True)
 

@@ -11,6 +11,22 @@ def client():
         yield client
 
 
+def own_job(client):
+    job_id = create_job()
+    with client.session_transaction() as sess:
+        sess["job_id"] = job_id
+    return job_id
+
+
+def test_progress_of_another_session_is_hidden(client):
+    job_id = create_job()
+    push(job_id, {"parts": ["private text"]})
+    response = client.get(f"/progress/{job_id}")
+    assert response.status_code == 404
+    assert "private text" not in response.get_data(as_text=True)
+    cleanup(job_id)
+
+
 def test_progress_invalid_job_returns_404(client):
     response = client.get("/progress/nonexistent-job-id")
     assert response.status_code == 404
@@ -18,7 +34,7 @@ def test_progress_invalid_job_returns_404(client):
 
 
 def test_progress_streams_done_event(client):
-    job_id = create_job()
+    job_id = own_job(client)
     push(job_id, {"done": True})
 
     response = client.get(f"/progress/{job_id}")
@@ -31,7 +47,7 @@ def test_progress_streams_done_event(client):
 
 
 def test_progress_streams_chunk_event(client):
-    job_id = create_job()
+    job_id = own_job(client)
     push(job_id, {"chunk": 1, "total": 5})
     push(job_id, {"done": True})
 
@@ -43,7 +59,7 @@ def test_progress_streams_chunk_event(client):
 
 
 def test_progress_streams_error_event(client):
-    job_id = create_job()
+    job_id = own_job(client)
     push(job_id, {"error": "TTS failed"})
 
     response = client.get(f"/progress/{job_id}")
@@ -56,6 +72,5 @@ def test_concurrent_jobs_have_separate_ids():
     job1 = create_job()
     job2 = create_job()
     assert job1 != job2
-    assert f'static/assets/{job1}.mp3' != f'static/assets/{job2}.mp3'
     cleanup(job1)
     cleanup(job2)

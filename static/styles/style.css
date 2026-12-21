@@ -111,6 +111,11 @@ select {
   text-decoration: none;
 }
 
+.topbar-links {
+  display: flex;
+  gap: 18px;
+}
+
 .topbar-link {
   font-size: 15px;
   color: var(--pine);

@@ -1,4 +1,5 @@
 __pycache__
 .idea
-static/assets/output.mp3
+static/assets/*.mp3
+static/assets/*.json
 .env

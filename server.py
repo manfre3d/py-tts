@@ -2,13 +2,14 @@ from flask import (
     Flask, render_template, request, session,
     jsonify, url_for, Response, stream_with_context, send_file,
 )
-from werkzeug.utils import secure_filename
 from utility import (
-    page_description, text_to_speech, extract_text,
-    UPLOADED_PDF, SUPPORTED_VOICES,
+    ConversionError, VoiceServiceBusy, text_to_speech, extract_text,
+    split_text, resolve_accent, SUPPORTED_VOICES, DEFAULT_VOICE,
 )
+from track import build_track, save_track, load_track
 from jobs import create_job, push, get_queue, cleanup
 import ai_cleanup
+import io
 import os
 import json
 import threading
@@ -17,11 +18,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-UPLOAD_FOLDER = '/tmp/uploads'
 ALLOWED_EXTENSIONS = {'pdf', 'txt', 'docx'}
+AUDIO_DIR = 'static/assets'
+SAMPLE_TRACK = 'static/samples/alice/alice.json'
+SAMPLE_AUDIO = 'samples/alice/alice.mp3'
 
 app = Flask(__name__)
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
 app.secret_key = os.getenv("SECRET_KEY")
@@ -35,48 +37,97 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
-def get_audio_path():
-    job_id = session.get("job_id")
-    if job_id:
-        return f'static/assets/{job_id}.mp3'
-    return None
+def read_upload(file_doc):
+    ext = file_doc.filename.rsplit('.', 1)[1].lower()
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        path = os.path.join(tmp_dir, f"upload.{ext}")
+        file_doc.save(path)
+        try:
+            text = extract_text(path).strip()
+        except Exception as e:
+            app.logger.exception("Text extraction failed")
+            raise ConversionError("This file could not be read. Try another one.") from e
+    if not text:
+        raise ConversionError("There is no readable text in this file.")
+    return text
+
+
+def audio_path(job_id):
+    return f'{AUDIO_DIR}/{job_id}.mp3'
+
+
+def track_path(job_id):
+    return f'{AUDIO_DIR}/{job_id}.json'
 
 
 def safe_delete_audio():
-    path = get_audio_path()
-    if path and os.path.exists(path):
-        os.remove(path)
+    job_id = session.get("job_id")
+    if not job_id:
+        return
+    for path in (audio_path(job_id), track_path(job_id)):
+        if os.path.exists(path):
+            os.remove(path)
 
 
-def _conversion_worker(job_id, text, voice, use_ai_cleanup_flag):
+def load_session_track():
+    job_id = session.get("job_id")
+    if not job_id or not os.path.isfile(track_path(job_id)):
+        return None
+    track = load_track(track_path(job_id))
+    track["audio_url"] = url_for('static', filename=f'assets/{job_id}.mp3')
+    return track
+
+
+def load_sample_track():
+    track = load_track(SAMPLE_TRACK)
+    track["audio_url"] = url_for('static', filename=SAMPLE_AUDIO)
+    return track
+
+
+def render_app(screen, track):
+    return render_template(
+        "index.html",
+        screen=screen,
+        track=track,
+        voices=SUPPORTED_VOICES,
+        ai_available=ai_cleanup.is_available(),
+    )
+
+
+def _conversion_worker(job_id, text, filename, accent, use_ai):
     try:
-        os.makedirs('static/assets', exist_ok=True)
-        if use_ai_cleanup_flag:
+        if use_ai:
             push(job_id, {"status": "cleaning"})
             text = ai_cleanup.clean_text(text)
-        output_path = f'static/assets/{job_id}.mp3'
+        push(job_id, {"parts": split_text(text)})
 
         def on_progress(i, n):
             push(job_id, {"chunk": i, "total": n})
 
-        text_to_speech(text, voice=voice, progress_callback=on_progress, output_path=output_path)
+        os.makedirs(AUDIO_DIR, exist_ok=True)
+        parts = text_to_speech(text, accent, audio_path(job_id), on_progress)
+        save_track(build_track(filename, filename, accent, parts), track_path(job_id))
         push(job_id, {"done": True})
-    except Exception as e:
-        push(job_id, {"error": str(e)})
+    except VoiceServiceBusy as e:
+        push(job_id, {"error": str(e), "code": "busy"})
+    except ConversionError as e:
+        push(job_id, {"error": str(e), "code": "failed"})
+    except Exception:
+        app.logger.exception("Conversion failed")
+        push(job_id, {"error": "The conversion failed. Try again in a minute.", "code": "failed"})
 
 
 @app.route("/", methods=["GET"])
 def home():
-    job_id = session.get("job_id")
-    has_uploaded = bool(job_id and os.path.isfile(f'static/assets/{job_id}.mp3'))
-    audio_url = url_for('static', filename=f'assets/{job_id}.mp3') if has_uploaded else None
-    return render_template(
-        "index.html",
-        description=page_description,
-        has_uploaded=has_uploaded,
-        audio_url=audio_url,
-        voices=SUPPORTED_VOICES,
-    )
+    track = load_session_track()
+    if track:
+        return render_app("result", track)
+    return render_app("start", load_sample_track())
+
+
+@app.route("/sample")
+def sample():
+    return render_app("result", load_sample_track())
 
 
 @app.route("/upload", methods=["POST"])
@@ -85,22 +136,12 @@ def upload():
     if not file_doc or not allowed_file(file_doc.filename):
         return jsonify(success=False, message="Only PDF, DOCX, and TXT files are allowed."), 400
 
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    filename = secure_filename(file_doc.filename) or UPLOADED_PDF
-    upload_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-    file_doc.save(upload_path)
-
     try:
-        text = extract_text(upload_path)
-    except Exception as e:
-        return jsonify(success=False, message=str(e)), 500
-    finally:
-        if os.path.exists(upload_path):
-            os.remove(upload_path)
+        text = read_upload(file_doc)
+    except ConversionError as e:
+        return jsonify(success=False, message=str(e)), 422
 
-    voice = request.form.get("voice", "Matthew")
-    if voice not in SUPPORTED_VOICES:
-        voice = "Matthew"
+    accent = resolve_accent(request.form.get("voice")) or DEFAULT_VOICE
     use_ai = request.form.get("use_ai_cleanup") == "true"
 
     job_id = create_job()
@@ -108,7 +149,7 @@ def upload():
 
     thread = threading.Thread(
         target=_conversion_worker,
-        args=(job_id, text, voice, use_ai),
+        args=(job_id, text, file_doc.filename, accent, use_ai),
         daemon=True,
     )
     thread.start()
@@ -128,7 +169,7 @@ def progress(job_id):
                 try:
                     event = q.get(timeout=300)
                 except Exception:
-                    yield f"data: {json.dumps({'error': 'Processing timed out'})}\n\n"
+                    yield f"data: {json.dumps({'error': 'Processing timed out', 'code': 'failed'})}\n\n"
                     break
                 yield f"data: {json.dumps(event)}\n\n"
                 if event.get("done") or event.get("error"):
@@ -149,21 +190,12 @@ def preview():
     if not file_doc or not allowed_file(file_doc.filename):
         return jsonify(success=False, message="Unsupported file type."), 400
 
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    filename = secure_filename(file_doc.filename) or UPLOADED_PDF
-    tmp_path = os.path.join(app.config['UPLOAD_FOLDER'], f"preview_{filename}")
-    file_doc.save(tmp_path)
     try:
-        text = extract_text(tmp_path)
-        preview_text = text.strip()[:500]
-        word_count = len(text.split())
-    except Exception as e:
-        return jsonify(success=False, message=str(e)), 500
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+        text = read_upload(file_doc)
+    except ConversionError as e:
+        return jsonify(success=False, message=str(e)), 422
 
-    return jsonify(success=True, preview=preview_text, word_count=word_count)
+    return jsonify(success=True, parts=split_text(text), word_count=len(text.split()))
 
 
 @app.route("/reset", methods=["POST"])
@@ -190,32 +222,31 @@ def api_convert():
     if not file_doc or not allowed_file(file_doc.filename):
         return jsonify(error="Unsupported file type. Accepted: pdf, txt, docx"), 400
 
-    voice = request.form.get("voice", "Matthew")
-    if voice not in SUPPORTED_VOICES:
+    accent = resolve_accent(request.form.get("voice", DEFAULT_VOICE))
+    if accent is None:
         return jsonify(error=f"Unknown voice. Supported voices: {SUPPORTED_VOICES}"), 400
 
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    filename = secure_filename(file_doc.filename) or UPLOADED_PDF
-    tmp_input = os.path.join(app.config['UPLOAD_FOLDER'], f"api_{filename}")
-    tmp_output = os.path.join(tempfile.gettempdir(), f"api_out_{os.urandom(8).hex()}.mp3")
-
-    file_doc.save(tmp_input)
     try:
-        text = extract_text(tmp_input)
-        text_to_speech(text, voice=voice, output_path=tmp_output)
-        return send_file(
-            tmp_output,
-            mimetype="audio/mpeg",
-            as_attachment=True,
-            download_name="converted.mp3",
-        )
-    except Exception as e:
-        if os.path.exists(tmp_output):
-            os.remove(tmp_output)
-        return jsonify(error=str(e)), 500
-    finally:
-        if os.path.exists(tmp_input):
-            os.remove(tmp_input)
+        text = read_upload(file_doc)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output_path = os.path.join(tmp_dir, "converted.mp3")
+            text_to_speech(text, accent, output_path)
+            with open(output_path, "rb") as f:
+                audio = io.BytesIO(f.read())
+    except VoiceServiceBusy as e:
+        return jsonify(error=str(e)), 503
+    except ConversionError as e:
+        return jsonify(error=str(e)), 422
+    except Exception:
+        app.logger.exception("API conversion failed")
+        return jsonify(error="The conversion failed."), 500
+
+    return send_file(
+        audio,
+        mimetype="audio/mpeg",
+        as_attachment=True,
+        download_name="converted.mp3",
+    )
 
 
 @app.route("/api-docs")

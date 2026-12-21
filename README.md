@@ -8,30 +8,32 @@
 
 ## Features
 
-- **Drag-and-drop upload** with instant text preview (first 500 characters) and word count
-- **Real-time progress** via Server-Sent Events — chunk-by-chunk updates while audio is generated
-- **Eight voice presets** — Matthew, Joanna, Amy, Brian, Emma, Russell, Nicole, Joey
-- **AI text cleanup** (optional) — GPT-4o-mini removes headers, page numbers, and PDF extraction artifacts before conversion
-- **WaveSurfer.js waveform player** with click-to-seek, play/pause, and 0.75×–2× playback speed
-- **Animated bear mascot** — lip-sync driven by the decoded audio peaks during playback
-- **Multi-format support** — PDF, DOCX, and TXT files, up to 16 MB
-- **REST API** — `POST /api/convert` returns raw MP3 for programmatic access
-- Download generated MP3
-- Responsive Bootstrap 5 design
+- **The document as a record**: the text is engraved on a spiral and turns under the needle, word by word, while the MP3 plays
+- **Sample without keys or network**: `/sample` opens a recording that ships with the repo
+- **Real-time progress** via Server-Sent Events, one part at a time
+- **Three English accents**: British, American, Australian
+- **AI text cleanup** (optional): GPT-4o-mini removes headers, page numbers, and PDF extraction artifacts before conversion
+- **Native audio player** with seek, 0.75× to 2× speed, and MP3 download
+- **PDF, DOCX and TXT** files, up to 16 MB
+- **REST API**: `POST /api/convert` returns an MP3
+- No front-end framework, build step or CDN: native ES modules and self-hosted fonts
 
 ### About the voices
 
 TTS is provided by [gTTS](https://github.com/pndurette/gTTS) (Google Translate's speech endpoint), which
-exposes regional accents rather than distinct speakers. The eight voice names in the UI map to three
-English accents via the gTTS `tld` parameter (see `_VOICE_TLD` in `utility.py`):
+exposes regional accents rather than distinct speakers. All output is English (`lang='en'`).
 
-| Voice | Accent | gTTS `tld` |
+| Accent | gTTS `tld` | Older names the API still accepts |
 |---|---|---|
-| Matthew, Joanna, Joey | US English | `com` |
-| Amy, Brian, Emma | UK English | `co.uk` |
-| Russell, Nicole | Australian English | `com.au` |
+| American English | `com` | Matthew, Joanna, Joey |
+| British English | `co.uk` | Amy, Brian, Emma |
+| Australian English | `com.au` | Russell, Nicole |
 
-All output is English (`lang='en'`). Voices sharing an accent produce identical audio.
+### About the highlighted word
+
+gTTS returns no word timings. The current word is estimated from the position inside the current part, in
+proportion to its characters, so it can run slightly ahead of or behind the voice. The duration of each part
+is known, so the error does not build up over the document.
 
 ## Getting Started
 
@@ -77,17 +79,26 @@ gunicorn --workers 1 --threads 8 --timeout 300 server:app
 
 ```bash
 pytest
+node --test tests_js/*.test.js
 ```
 
-25 tests covering routes, SSE progress streaming, and AI cleanup fallbacks.
+The JavaScript tests use the Node test runner and need no packages.
+
+### Regenerating the sample
+
+```bash
+python tools/make_sample.py
+```
+
+It rewrites `static/samples/alice/` and calls gTTS, plus OpenAI if `OPENAI_API_KEY` is set.
 
 ## API Reference
 
-A full interactive reference is available at `/api-docs`. Quick overview:
+A full reference is available at `/api-docs`. Quick overview:
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/voices` | List available voice names |
+| `GET` | `/api/voices` | List available accents |
 | `GET` | `/api/status` | Whether AI cleanup is configured (`OPENAI_API_KEY` present) |
 | `POST` | `/api/convert` | Synchronous conversion — accepts `file` + optional `voice`, returns `audio/mpeg` |
 
@@ -98,7 +109,7 @@ curl http://localhost:5000/api/voices
 # Convert a PDF to MP3
 curl -X POST http://localhost:5000/api/convert \
   -F "file=@document.pdf" \
-  -F "voice=Joanna" \
+  -F "voice=British English" \
   --output audio.mp3
 ```
 
@@ -107,27 +118,34 @@ curl -X POST http://localhost:5000/api/convert \
 ## Architecture
 
 ```
-server.py              Flask routes: /, /upload, /progress/<id> (SSE), /preview, /reset, /api/*, /api-docs
-utility.py             Text extraction (PDF/DOCX/TXT), chunking, gTTS pipeline with progress callbacks
-jobs.py                In-process job registry (uuid → queue.Queue) — no Redis needed
-ai_cleanup.py          OpenAI GPT-4o-mini text normalizer with graceful fallback to raw text
-templates/base.html    Layout, CDN assets (Bootstrap 5, WaveSurfer 7, Poppins)
-templates/index.html   Upload form, player, and the inline SVG bear mascot
-templates/api_docs.html  Rendered API reference
-static/scripts/script.js  MojiEyes / MojiMouth animation classes, upload + SSE client, WaveSurfer wiring
+server.py                    Flask routes: /, /sample, /upload, /preview, /progress/<id> (SSE), /reset, /api/*, /api-docs
+utility.py                   Text extraction (PDF/DOCX/TXT), splitting, accents, gTTS pipeline
+track.py                     Track metadata: title, accent, words, and the start and duration of each part
+jobs.py                      In-process job registry (uuid → queue.Queue)
+ai_cleanup.py                OpenAI GPT-4o-mini text normalizer, falls back to the raw text
+tools/make_sample.py         Generates static/samples/alice/
+templates/                   base.html (layout), index.html (start, processing and result screens), api_docs.html
+static/styles/               style.css (fonts, tokens, shared parts), app.css, docs.css
+static/scripts/main.js       Wires the screens, browser history and notices
+static/scripts/upload.js     File selection, upload and SSE client
+static/scripts/cutting.js    Conversion progress
+static/scripts/player.js     Player on a native <audio> element
+static/scripts/timeline.js   Playback time → current word and phrase
+static/scripts/disc.js       Draws and turns the record; spiral.js holds its geometry
 ```
 
 The upload flow:
 1. `POST /upload` — extracts text synchronously, starts a background thread, returns `{job_id}` in HTTP 202
-2. `GET /progress/<job_id>` — SSE stream; the client receives `{status: "cleaning"}` when AI cleanup runs, then `{chunk, total}` events during conversion, then `{done: true}`
-3. On `done`, the browser redirects to `/` where the WaveSurfer player renders the generated MP3
+2. `GET /progress/<job_id>` — SSE stream; the client receives `{status: "cleaning"}` when AI cleanup runs, `{parts}` with the text about to be recorded, a `{chunk, total}` event for each finished part, then `{done: true}`. A failure sends `{error, code}`, where `code` is `busy` when gTTS throttles
+3. On `done`, the browser loads `/`, which opens the player on the new recording
 
-Text is split into ~500-character chunks (`textwrap.wrap`); each chunk becomes one gTTS request written to a
-temp file, and the chunks are concatenated byte-wise into the final MP3. Conversion time scales linearly with
-chunk count.
+Text is split into parts of up to 500 characters (`textwrap.wrap`); each part becomes one gTTS request, and the
+results are concatenated byte-wise into the final MP3. Conversion time scales linearly with the number of parts.
 
-Uploads are written to `/tmp/uploads` and deleted immediately after extraction. Generated audio lives at
-`static/assets/<job_id>.mp3` and is deleted when the user resets.
+The record holds about 1,400 characters. Longer documents show the stretch of text around the current word.
+
+Uploads are written to a private temporary directory and deleted right after extraction. Generated audio and its
+metadata live at `static/assets/<job_id>.mp3` and `.json`, and are deleted when the user resets.
 
 ## Limitations
 
@@ -136,9 +154,11 @@ Uploads are written to `/tmp/uploads` and deleted immediately after extraction. 
   does not own the job and return 404.
 - **Ephemeral audio storage.** MP3s are written to the local filesystem; on platforms with ephemeral disks
   they vanish on restart. Files are only cleaned up on explicit reset — abandoned sessions leave orphans.
+- **A lost progress stream cannot be resumed.** The conversion goes on in the server, but the page reports an
+  error and the visitor has to start again.
 - **SSE timeout.** The progress stream gives up after 300 s without an event and emits
-  `{"error": "Processing timed out"}`.
-- **No authentication or rate limiting** on the API. gTTS itself is subject to Google's throttling.
+  `{"error": "Processing timed out", "code": "failed"}`.
+- **No authentication or rate limiting** on the API. gTTS itself is subject to Google's throttling; the page then offers the sample.
 
 ## Deployment
 

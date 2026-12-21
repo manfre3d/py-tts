@@ -1,83 +1,87 @@
-from gtts import gTTS
+from gtts import gTTS, gTTSError
 from pdfminer.high_level import extract_text as _pdf_extract_text
 import textwrap
 import tempfile
 import os
+import shutil
 
-AUDIO_PATH = 'static/assets/output.mp3'
-UPLOADED_PDF = "uploaded_file.pdf"
+MAX_PART_CHARS = 500
 
-SUPPORTED_VOICES = [
-    "Matthew", "Joanna", "Amy", "Brian", "Emma",
-    "Russell", "Nicole", "Joey",
-]
+# gTTS always returns constant bitrate MP3 at 64 kbps
+_MP3_BYTES_PER_SECOND = 64_000 / 8
 
-# Maps voice names to gTTS locale accents
-_VOICE_TLD = {
-    "Matthew": "com",
-    "Joanna": "com",
-    "Justin": "com",
-    "Joey":   "com",
-    "Amy":    "co.uk",
-    "Brian":  "co.uk",
-    "Emma":   "co.uk",
-    "Russell": "com.au",
-    "Nicole":  "com.au",
+DEFAULT_VOICE = "American English"
+
+_ACCENT_TLD = {
+    "British English": "co.uk",
+    "American English": "com",
+    "Australian English": "com.au",
+}
+SUPPORTED_VOICES = list(_ACCENT_TLD)
+
+# Names the API accepted before voices became accents
+_LEGACY_VOICES = {
+    "Matthew": "American English",
+    "Joanna": "American English",
+    "Joey": "American English",
+    "Amy": "British English",
+    "Brian": "British English",
+    "Emma": "British English",
+    "Russell": "Australian English",
+    "Nicole": "Australian English",
 }
 
-page_description = {
-    "page_title": "PDF to Speech",
-    "page_description": (
-        "Upload a PDF, DOCX, or TXT file and convert its text to audio. "
-        "Choose a voice, optionally clean the text with AI, "
-        "then listen or download the generated MP3."
-    ),
-}
 
-_TMP_DIR = tempfile.gettempdir()
+class ConversionError(Exception):
+    """A failure whose message can be shown to the user as is."""
 
 
-def merge_mp3_files_binary(file_paths, output_path):
-    with open(output_path, 'wb') as outfile:
-        for file_path in file_paths:
-            with open(file_path, 'rb') as infile:
-                outfile.write(infile.read())
+class VoiceServiceBusy(ConversionError):
+    def __init__(self):
+        super().__init__("The voice service is busy. Try again in a minute.")
 
 
-def delete_chunks(audio_files):
-    for path in audio_files:
-        if os.path.exists(path):
-            os.remove(path)
+def resolve_accent(voice):
+    """Return the accent for an accent or legacy voice name, None if unknown."""
+    if voice in _ACCENT_TLD:
+        return voice
+    return _LEGACY_VOICES.get(voice)
 
 
-def generate_audio_chunks(chunks, voice="Matthew", progress_callback=None):
-    tld = _VOICE_TLD.get(voice, "com")
-    audio_files = []
-    for i, chunk in enumerate(chunks):
-        tts = gTTS(text=chunk, lang='en', tld=tld)
-        file_name = os.path.join(_TMP_DIR, f"tts_chunk_{i + 1}.mp3")
-        tts.save(file_name)
-        audio_files.append(file_name)
-        if progress_callback:
-            progress_callback(i + 1, len(chunks))
-    return audio_files
+def split_text(text):
+    normalized = " ".join(text.split())
+    return textwrap.wrap(normalized, MAX_PART_CHARS, break_long_words=False, break_on_hyphens=False)
 
 
-def text_to_speech(text, voice="Matthew", progress_callback=None, output_path=None):
-    text = text.strip()
-    if not text:
-        raise ValueError("No extractable text found in the document.")
+def _save_speech(text, accent, path):
+    try:
+        gTTS(text=text, lang='en', tld=_ACCENT_TLD[accent]).save(path)
+    except gTTSError as e:
+        if getattr(e.rsp, "status_code", None) == 429:
+            raise VoiceServiceBusy() from e
+        raise
 
-    if output_path is None:
-        output_path = AUDIO_PATH
 
-    def split_text(t, max_chars=500):
-        return textwrap.wrap(t, max_chars, break_long_words=False, break_on_hyphens=False)
-
+def text_to_speech(text, accent, output_path, progress_callback=None):
+    """Write the MP3 to output_path and return its parts as [{"text", "duration"}]."""
     chunks = split_text(text)
-    audio_files = generate_audio_chunks(chunks, voice=voice, progress_callback=progress_callback)
-    merge_mp3_files_binary(audio_files, output_path)
-    delete_chunks(audio_files)
+    if not chunks:
+        raise ConversionError("There is no readable text in this file.")
+
+    parts = []
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        part_path = os.path.join(tmp_dir, "part.mp3")
+        merged_path = os.path.join(tmp_dir, "merged.mp3")
+        with open(merged_path, "wb") as merged:
+            for i, chunk in enumerate(chunks, start=1):
+                _save_speech(chunk, accent, part_path)
+                with open(part_path, "rb") as part:
+                    size = merged.write(part.read())
+                parts.append({"text": chunk, "duration": round(size / _MP3_BYTES_PER_SECOND, 3)})
+                if progress_callback:
+                    progress_callback(i, len(chunks))
+        shutil.move(merged_path, output_path)
+    return parts
 
 
 def extract_text_from_pdf(path):
@@ -104,7 +108,3 @@ def extract_text(path):
     elif ext == 'docx':
         return extract_text_from_docx(path)
     raise ValueError(f"Unsupported file type: .{ext}")
-
-
-def check_upload():
-    return os.path.isfile(AUDIO_PATH)

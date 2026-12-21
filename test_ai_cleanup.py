@@ -38,18 +38,42 @@ def test_clean_text_calls_gpt4o_mini_and_returns_cleaned():
     assert call_kwargs['temperature'] == 0.0
 
 
-def test_clean_text_caps_input_at_50k_chars():
-    mock_client = MagicMock()
-    mock_client.chat.completions.create.return_value = MagicMock(
-        choices=[MagicMock(message=MagicMock(content="out"))]
-    )
-    long_input = "x" * 100_000
-    from ai_cleanup import clean_text
-    with patch('ai_cleanup._get_client', return_value=mock_client):
-        clean_text(long_input)
+def echo_client(finish_reason="stop", fail_on=None):
+    def create(messages, **kwargs):
+        content = messages[1]["content"]
+        if fail_on and fail_on in content:
+            raise Exception("API error")
+        return MagicMock(choices=[MagicMock(message=MagicMock(content=content.upper()), finish_reason=finish_reason)])
 
-    user_content = mock_client.chat.completions.create.call_args[1]['messages'][1]['content']
-    assert len(user_content) == 50_000
+    client = MagicMock()
+    client.chat.completions.create.side_effect = create
+    return client
+
+
+def test_clean_text_covers_a_long_document_in_order():
+    words = [f"w{i}" for i in range(30_000)]
+    client = echo_client()
+    from ai_cleanup import clean_text
+    with patch('ai_cleanup._get_client', return_value=client):
+        result = clean_text(" ".join(words))
+    assert result.lower().split() == words
+    assert client.chat.completions.create.call_count > 1
+
+
+def test_clean_text_keeps_the_raw_chunk_that_fails():
+    words = [f"w{i}" for i in range(5_000)]
+    from ai_cleanup import clean_text
+    with patch('ai_cleanup._get_client', return_value=echo_client(fail_on="w4999")):
+        result = clean_text(" ".join(words)).split()
+    assert result[0] == "W0"
+    assert result[-1] == "w4999"
+    assert len(result) == len(words)
+
+
+def test_clean_text_discards_a_truncated_reply():
+    from ai_cleanup import clean_text
+    with patch('ai_cleanup._get_client', return_value=echo_client(finish_reason="length")):
+        assert clean_text("raw text") == "raw text"
 
 
 def test_clean_text_returns_original_on_api_exception():

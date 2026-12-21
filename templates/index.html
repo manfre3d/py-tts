@@ -1,202 +1,121 @@
 {% extends "base.html" %}
+{% block body_attrs %}data-screen="{{ screen }}"{% endblock %}
+
 {% block content %}
+<div class="layout">
+  <div class="side">
+    <header class="topbar">
+      <a class="brand" href="/">PDF to Speech</a>
+      <a class="topbar-link" href="/api-docs">API docs</a>
+    </header>
 
-{# ── Shared SVG defs — bear mascot gradients ── #}
-<svg width="0" height="0" style="position:absolute;overflow:hidden;" aria-hidden="true">
-  <defs>
-    {# Bear fur — warm caramel, lit from upper-left #}
-    <radialGradient id="bear-fur" cx="36%" cy="28%" r="66%">
-      <stop offset="0%"   stop-color="#E8B87A"/>
-      <stop offset="55%"  stop-color="#C98A48"/>
-      <stop offset="100%" stop-color="#A36A28"/>
-    </radialGradient>
-    {# Ear outer — slightly darker fur #}
-    <radialGradient id="bear-ear" cx="40%" cy="35%" r="60%">
-      <stop offset="0%"   stop-color="#CC8A3C"/>
-      <stop offset="100%" stop-color="#8C5A18"/>
-    </radialGradient>
-    {# Muzzle — creamy off-white #}
-    <radialGradient id="bear-muzzle" cx="42%" cy="38%" r="60%">
-      <stop offset="0%"   stop-color="#F5E8CC"/>
-      <stop offset="100%" stop-color="#E4CFA4"/>
-    </radialGradient>
-    {# Lip gradient — darker at top, lighter at bottom #}
-    <linearGradient id="lip-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%"   stop-color="#9C2E18"/>
-      <stop offset="100%" stop-color="#C84E30"/>
-    </linearGradient>
-  </defs>
-</svg>
+    <main class="main">
+      <div id="notice" class="notice" role="alert" hidden>
+        <p id="notice-text"></p>
+        <a id="notice-sample" class="btn btn-line" href="/sample" data-play-sample hidden>Play the sample</a>
+      </div>
 
-{# ── Macro: bear face SVG with animatable mouth ── #}
-{% macro emoji_svg(p, size) %}
-<svg class="moji-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-     width="{{ size }}" height="{{ size }}" style="overflow:visible;" aria-hidden="true">
+      <section class="screen screen-start">
+        <h1>Press your document into sound.</h1>
+        <p class="lead">Give it a PDF, Word or text file. Every line becomes a groove, and the record is an MP3 you can play or download.</p>
 
-  {# Ears — drawn first so face circle sits on top #}
-  <circle cx="21" cy="15" r="15"  fill="url(#bear-ear)"/>
-  <circle cx="79" cy="15" r="15"  fill="url(#bear-ear)"/>
-  {# Inner ears — soft rose pink #}
-  <circle cx="21" cy="16" r="8.5" fill="#F0A0B4"/>
-  <circle cx="79" cy="16" r="8.5" fill="#F0A0B4"/>
-
-  {# Face #}
-  <circle cx="50" cy="53" r="43" fill="url(#bear-fur)"/>
-
-  {# Muzzle — the snout area where the mouth lives #}
-  <ellipse cx="50" cy="67" rx="19" ry="14" fill="url(#bear-muzzle)"/>
-
-  {# Eyes — dark with white highlight, blinking controlled by MojiEyes #}
-  <ellipse id="{{ p }}-eye-l" cx="34" cy="44" rx="6.2" ry="6.5" fill="#1E1208"/>
-  <ellipse cx="32.2" cy="41.8" rx="2.2" ry="2.2" fill="white" opacity="0.82"/>
-
-  <ellipse id="{{ p }}-eye-r" cx="66" cy="44" rx="6.2" ry="6.5" fill="#1E1208"/>
-  <ellipse cx="64.2" cy="41.8" rx="2.2" ry="2.2" fill="white" opacity="0.82"/>
-
-  {# Eyebrows — soft arched, friendly not stern #}
-  <path d="M27,36 Q34,31 41,34"  stroke="#1E1208" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <path d="M59,34 Q66,31 73,36"  stroke="#1E1208" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-
-  {# Nose — oval, centered on muzzle #}
-  <ellipse cx="50" cy="60" rx="5.5" ry="4" fill="#1E1208"/>
-  {# Tiny nose highlight #}
-  <ellipse cx="48.5" cy="58.5" rx="1.5" ry="1.2" fill="rgba(255,255,255,0.28)"/>
-
-  {# Mouth — ONE closed path traces both lips so they never split.
-     Upper curve: left-corner → arcs up → right-corner
-     Lower curve: right-corner → arcs down → left-corner (continuous)
-     Z closes back to start — no seam, no two-halves artefact.
-     Draw order: cavity → teeth → mouth lip outline on top. #}
-  <ellipse id="{{ p }}-cavity" cx="50" cy="72"   rx="9"  ry="0" fill="#3A0804"/>
-  <ellipse id="{{ p }}-teeth"  cx="50" cy="66.5" rx="10" ry="0" fill="#F0EAE0"/>
-  <path    id="{{ p }}-mouth"
-           d="M37,67 Q50,64 63,67 Q50,75 37,67 Z"
-           fill="url(#lip-grad)"/>
-</svg>
-{% endmacro %}
-
-{# ── Macro: full moji wrapper with rings ── #}
-{% macro moji_wrap(p, size, extra='') %}
-<div class="moji-wrapper {{ extra }}" id="{{ p }}-wrapper">
-  <div class="moji-ring"></div>
-  <div class="moji-ring"></div>
-  <div class="moji-ring"></div>
-  {{ emoji_svg(p, size) }}
-</div>
-{% endmacro %}
-
-
-<div class="hero-section d-flex flex-column align-items-center text-center px-3 py-5">
-
-    {# Hero moji #}
-    {{ moji_wrap('hero', 96) }}
-
-    <h1 class="mt-3">{{ description.page_title }}</h1>
-    <p class="mb-4" style="color:var(--text-muted);font-size:0.95rem;max-width:400px;">{{ description.page_description }}</p>
-
-    <div style="width:100%;max-width:460px;">
-
-        {% if not has_uploaded %}
-        <div class="glass-card">
-            <form id="uploadForm" class="d-flex flex-column gap-3" enctype="multipart/form-data">
-
-                <div id="drop-zone" class="text-center">
-                    <span class="drop-icon">📄</span>
-                    <p class="mb-1" style="font-size:0.875rem;" id="drop-label">
-                        Drag &amp; drop your file, or
-                        <label for="doc_pdf" style="cursor:pointer;color:var(--accent-li);text-decoration:underline;font-weight:600;">browse</label>
-                    </p>
-                    <p class="mb-1" style="font-size:0.75rem;color:var(--text-dim);">PDF, DOCX, or TXT &mdash; max 16 MB</p>
-                    <p id="selected-filename" class="mb-0 d-none"></p>
-                    <input type="file" id="doc_pdf" name="doc_pdf" class="d-none" accept=".pdf,.txt,.docx"/>
-                </div>
-
-                <div class="d-flex gap-3 align-items-end flex-wrap">
-                    <div class="flex-grow-1 text-start">
-                        <label class="field-label" for="voice-select">Voice</label>
-                        <select id="voice-select" name="voice" class="styled-select">
-                            {% for v in voices %}
-                            <option value="{{ v }}"{% if v == "Matthew" %} selected{% endif %}>{{ v }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 pb-1 text-start">
-                        <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" id="use_ai_cleanup" name="use_ai_cleanup" disabled>
-                            <label class="form-check-label" for="use_ai_cleanup">AI cleanup</label>
-                        </div>
-                        <span id="ai-badge" class="badge bg-secondary">checking&hellip;</span>
-                    </div>
-                </div>
-
-                <div id="preview-section" class="d-none">
-                    <div class="preview-box mb-3 text-start">
-                        <div class="d-flex justify-content-between mb-2">
-                            <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Preview</span>
-                            <span id="preview-word-count" style="font-size:0.78rem;color:var(--text-dim);"></span>
-                        </div>
-                        <div id="preview-text"></div>
-                    </div>
-                    <div class="d-flex gap-2 justify-content-center">
-                        <button type="submit" class="btn-accent">Convert to MP3</button>
-                        <button type="button" id="btn-cancel" class="btn-ghost">Cancel</button>
-                    </div>
-                </div>
-
-            </form>
+        <div class="sample">
+          <a class="btn" href="/sample" data-play-sample>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z" fill="currentColor"/></svg>
+            Play the sample
+          </a>
+          <p id="sample-meta" class="sample-meta"></p>
         </div>
-        {% endif %}
 
-        {% if has_uploaded %}
-        <div id="player-section" class="glass-card">
-            <div id="waveform" data-audio-url="{{ audio_url }}" class="mb-3"></div>
-            <div class="d-flex align-items-center justify-content-center gap-3 mb-3 flex-wrap">
-                <button id="play-pause" class="btn-accent">&#9654; Play</button>
-                <span id="time-display" style="font-size:0.85rem;color:var(--text-muted);font-variant-numeric:tabular-nums;">0:00 / 0:00</span>
-                <select id="speed-select" class="styled-select" style="width:auto;">
-                    <option value="0.75">0.75&times;</option>
-                    <option value="1" selected>1&times;</option>
-                    <option value="1.25">1.25&times;</option>
-                    <option value="1.5">1.5&times;</option>
-                    <option value="2">2&times;</option>
-                </select>
+        <form id="upload-form" class="upload-form">
+          <div id="drop-zone" class="drop-zone">
+            <div>
+              <strong id="file-name">Your own file</strong>
+              <span id="file-meta">PDF, DOCX or TXT, up to 16 MB</span>
             </div>
-            <div class="d-flex gap-2 justify-content-center flex-wrap">
-                <a class="btn-green" href="{{ audio_url }}" download="converted_audio">&#11015; Download MP3</a>
-                <button id="btn_reset" type="button" class="btn-ghost">Convert Another</button>
-            </div>
-            {# Hidden audio URL for lip-sync analyser #}
-            <span id="audio-src" data-url="{{ audio_url }}" style="display:none;"></span>
-        </div>
-        {% endif %}
+            <input type="file" id="file-input" class="visually-hidden" name="doc_pdf" accept=".pdf,.txt,.docx" />
+            <label for="file-input" id="file-label" class="file-label">Choose a file</label>
+          </div>
 
-        <p class="mt-4" style="font-size:0.8rem;">
-            <a href="/api-docs" style="color:var(--text-dim);">API docs</a>
-        </p>
-    </div>
-</div>
+          <div class="field">
+            <label for="voice">Accent</label>
+            <select id="voice" name="voice">
+              {% for voice in voices %}
+              <option value="{{ voice }}">{{ voice }}</option>
+              {% endfor %}
+            </select>
+          </div>
 
-{# Progress overlay — uses its own smaller moji, always talking while visible #}
-<div id="progress-overlay">
-    <div class="progress-box">
-        {{ moji_wrap('ov', 72, 'talking mx-auto') }}
-        <p id="progress-status">Starting&hellip;</p>
-        <div class="progress-track">
-            <div id="progress-bar-fill"></div>
-        </div>
-    </div>
-</div>
+          {% if ai_available %}
+          <div class="field">
+            <input type="checkbox" id="use-ai-cleanup" name="use_ai_cleanup" value="true" checked />
+            <label for="use-ai-cleanup">Remove headers and page numbers with AI</label>
+          </div>
+          {% endif %}
 
-{# Error modal #}
-<div class="modal fade" id="failureModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-body text-center p-4">
-                <p class="mb-1 fw-bold" style="color:var(--red);">Conversion failed</p>
-                <p id="error-detail" class="mb-3 small" style="color:var(--text-muted);"></p>
-                <button type="button" class="btn-accent" data-bs-dismiss="modal">Close</button>
-            </div>
+          <button type="submit" id="convert" class="btn" hidden>Convert to MP3</button>
+        </form>
+      </section>
+
+      <section class="screen screen-processing">
+        <h2 id="cutting-status" class="status" role="status" tabindex="-1">Reading your file</h2>
+        <div id="meter" class="meter" role="progressbar" aria-label="Parts recorded" aria-valuemin="0"></div>
+        <p id="cutting-meta" class="meta"></p>
+        <ul id="steps" class="steps">
+          <li data-step="read">Text read from the file</li>
+          <li data-step="clean">Headers and page numbers removed</li>
+          <li data-step="record">Recording the voice</li>
+          <li data-step="ready">MP3 ready to play</li>
+        </ul>
+      </section>
+
+      <section class="screen screen-result">
+        <h2 id="track-title" class="meta" tabindex="-1"></h2>
+        <p id="reading" class="reading"><span class="reading-before"></span><mark class="reading-word"></mark><span class="reading-after"></span></p>
+
+        <div class="controls">
+          <button type="button" id="play" class="btn btn-play" aria-label="Play">
+            <svg class="icon-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z" fill="currentColor"/></svg>
+            <svg class="icon-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" fill="currentColor"/></svg>
+          </button>
+          <span class="time"><span id="time-current">0:00</span> / <span id="time-total">0:00</span></span>
+          <div id="speed" class="speed" role="group" aria-label="Speed">
+            {% for rate in ["0.75", "1", "1.25", "1.5", "2"] %}
+            <button type="button" data-rate="{{ rate }}" aria-pressed="{{ 'true' if rate == '1' else 'false' }}">{{ rate }}&times;</button>
+            {% endfor %}
+          </div>
         </div>
-    </div>
+        <input type="range" id="seek" class="seek" min="0" max="100" value="0" step="0.1" aria-label="Position" />
+
+        <div class="after">
+          <a id="download" class="btn btn-line" download>Download MP3</a>
+          <button type="button" id="reset" class="btn btn-line">Convert another file</button>
+        </div>
+        <audio id="audio" preload="metadata"></audio>
+      </section>
+    </main>
+  </div>
+
+  <div class="deck">
+    <svg id="disc" viewBox="0 0 880 880" aria-hidden="true">
+      <g id="disc-spin">
+        <circle class="disc-vinyl" cx="440" cy="440" r="436"/>
+        <g id="disc-rings"></g>
+        <path id="disc-spiral" fill="none"/>
+        <text class="disc-text"><textPath id="disc-text" href="#disc-spiral"></textPath></text>
+        <circle class="disc-label" cx="440" cy="440" r="132"/>
+        <text class="disc-label-name" id="disc-label-name" x="440" y="410" text-anchor="middle"></text>
+        <text class="disc-label-line" id="disc-label-detail" x="440" y="428" text-anchor="middle"></text>
+        <text class="disc-label-line" id="disc-label-side" x="440" y="482" text-anchor="middle"></text>
+        <circle class="disc-hole" cx="440" cy="440" r="7"/>
+      </g>
+      <g id="disc-arm"></g>
+    </svg>
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="track-data">{{ track | tojson }}</script>
+<script type="module" src="{{ url_for('static', filename='scripts/main.js') }}"></script>
 {% endblock %}

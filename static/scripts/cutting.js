@@ -1,6 +1,8 @@
 import { formatWords } from './player.js';
+import { truncate } from './spiral.js';
 
 const MAX_METER_PARTS = 40;
+const MAX_NAME_CHARS = 48;
 
 export function startCutting({ filename, words, parts, cleanup }) {
   return { filename, words, parts, cleanup, phase: 'read', done: 0 };
@@ -30,9 +32,10 @@ export function describe({ filename, words, parts, cleanup, phase, done }) {
   const names = cleanup ? ['read', 'clean', 'record', 'ready'] : ['read', 'record', 'ready'];
   const reached = phase === 'done' ? names.length : names.indexOf(phase);
   const size = total > 1 ? ' Each part is about 500 characters.' : '';
+  const name = truncate(filename, (candidate) => candidate.length <= MAX_NAME_CHARS);
   return {
     status,
-    meta: `${filename}, ${formatWords(words)}.${size}`,
+    meta: `${name}, ${formatWords(words)}.${size}`,
     total,
     done,
     cutting: phase === 'record' ? done : null,

@@ -51,3 +51,8 @@ test('words are counted again when the cleaned text arrives', () => {
   assert.equal(run(true).meta, 'a.pdf, 6 words. Each part is about 500 characters.');
   assert.equal(run(true, { parts: ['one two three'] }).meta, 'a.pdf, 3 words.');
 });
+
+test('a long file name is shortened', () => {
+  const job = { filename: `${'a'.repeat(200)}.pdf`, words: 1, parts: ['One.'], cleanup: false };
+  assert.equal(describe(startCutting(job)).meta, `${'a'.repeat(47)}…, 1 word.`);
+});

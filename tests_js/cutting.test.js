@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advance, describe, startCutting } from '../static/scripts/cutting.js';
+import { advance, cutPosition, describe, describeTimeLeft, startCutting } from '../static/scripts/cutting.js';
 
 const job = { filename: 'a.pdf', words: 6, parts: ['one two', 'three four', 'five six'] };
 const run = (cleanup, ...events) => describe(events.reduce(advance, startCutting({ ...job, cleanup })));
@@ -55,4 +55,23 @@ test('words are counted again when the cleaned text arrives', () => {
 test('a long file name is shortened', () => {
   const job = { filename: `${'a'.repeat(200)}.pdf`, words: 1, parts: ['One.'], cleanup: false };
   assert.equal(describe(startCutting(job)).meta, `${'a'.repeat(47)}…, 1 word.`);
+});
+
+test('the needle keeps the pace inside a part, and never leaves it before it is finished', () => {
+  const state = { parts: ['a'.repeat(100), 'b'.repeat(100)], done: 1 };
+  assert.equal(cutPosition(state, 10, 0), 101);
+  assert.equal(cutPosition(state, 10, 500), 151);
+  assert.ok(cutPosition(state, 10, 60_000) <= 201);
+  assert.ok(cutPosition(state, 10, 900) > cutPosition(state, 10, 800));
+});
+
+test('with every part finished the needle is on the last character', () => {
+  assert.equal(cutPosition({ parts: ['one', 'two'], done: 2 }, 10, 0), 'one two'.length);
+});
+
+test('the time left is given in round figures', () => {
+  assert.equal(describeTimeLeft(3000), 'A few seconds left');
+  assert.equal(describeTimeLeft(21_000), 'About 30 seconds left');
+  assert.equal(describeTimeLeft(58_000), 'About 1 minute left');
+  assert.equal(describeTimeLeft(150_000), 'About 3 minutes left');
 });

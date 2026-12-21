@@ -6,7 +6,7 @@ import { createUpload } from './upload.js';
 const SAMPLE_PATH = '/sample';
 
 const { body } = document;
-const track = JSON.parse(document.getElementById('track-data').textContent);
+const pageTrack = JSON.parse(document.getElementById('track-data').textContent);
 const disc = createDisc(document.getElementById('disc'));
 const notice = document.getElementById('notice');
 
@@ -14,22 +14,35 @@ const notice = document.getElementById('notice');
 // underneath: its notice and its drawing are kept, and shown when the visitor comes back.
 let homeScreen = body.dataset.screen;
 let homeNotice = null;
-let recordReady = false;
-const homeDrawing = {};
 const onHome = () => location.pathname !== SAMPLE_PATH;
 const loadedOnHome = onHome();
+// Everywhere but on the visitor's own recording, the track of the page is the sample
+const isOwnRecording = loadedOnHome && homeScreen === 'result';
+let ownTrack = isOwnRecording ? pageTrack : null;
 
-const homeDisc = Object.fromEntries(
-  ['setLabel', 'showIdle', 'showCutting'].map((method) => [method, (...args) => {
-    homeDrawing[method === 'setLabel' ? 'label' : 'text'] = () => disc[method](...args);
-    if (onHome()) disc[method](...args);
-  }]),
-);
+// The label and the text last asked for by the home page, drawn only while it is on screen
+const homeDrawing = {};
+const homeDisc = {
+  setLabel(label) {
+    homeDrawing.label = () => disc.setLabel(label);
+    if (onHome()) disc.setLabel(label);
+  },
+  showIdle(text) {
+    homeDrawing.text = () => disc.showIdle(text);
+    if (onHome()) disc.showIdle(text);
+  },
+  showCutting(text, char) {
+    homeDrawing.text = () => disc.showCutting(text, char);
+    if (onHome()) disc.showCutting(text, char);
+  },
+  changeRecord(label, text) {
+    homeDrawing.label = () => disc.setLabel(label);
+    homeDrawing.text = () => disc.showIdle(text);
+    if (onHome()) disc.changeRecord(label, text);
+  },
+};
 
-function drawSample() {
-  homeDisc.setLabel(discLabel(track));
-  homeDisc.showIdle(track.parts.map((part) => part.text).join(' '));
-}
+const sampleText = () => pageTrack.parts.map((part) => part.text).join(' ');
 
 const HEADINGS = { start: '.screen-start h1', processing: '#cutting-status', result: '#track-title' };
 
@@ -58,15 +71,27 @@ function setHomeScreen(screen) {
   if (onHome()) show(screen);
 }
 
-function openRecord() {
-  recordReady = true;
-  if (onHome()) location.assign('/');
+function showOwnRecording() {
+  showNotice(homeNotice);
+  player.load(ownTrack);
+  show('result');
+}
+
+async function openRecord() {
+  const response = await fetch('/track').catch(() => null);
+  if (!response?.ok) {
+    if (onHome()) location.assign('/');
+    return;
+  }
+  ownTrack = await response.json();
+  homeScreen = 'result';
+  if (onHome()) showOwnRecording();
 }
 
 function showHome() {
-  player.pause();
-  if (recordReady) {
-    openRecord();
+  player.close();
+  if (ownTrack) {
+    showOwnRecording();
     return;
   }
   homeDrawing.label();
@@ -77,7 +102,7 @@ function showHome() {
 
 function showSample() {
   showNotice(null);
-  player.load(track);
+  player.load(pageTrack);
   show('result');
 }
 
@@ -86,7 +111,7 @@ const cutting = createCutting(homeDisc);
 
 createUpload(homeDisc, {
   onSelect: () => setHomeNotice(null),
-  onClear: drawSample,
+  onClear: () => homeDisc.changeRecord(discLabel(pageTrack), sampleText()),
   onStart(job) {
     setHomeNotice(null);
     cutting.start(job);
@@ -95,6 +120,7 @@ createUpload(homeDisc, {
   onEvent: cutting.handle,
   onDone: openRecord,
   onError(error) {
+    cutting.stop();
     if (homeScreen === 'processing') setHomeScreen('start');
     setHomeNotice(error);
   },
@@ -129,14 +155,16 @@ document.getElementById('reset').addEventListener('click', async () => {
   }
 });
 
-// Everywhere but on the visitor's own recording, the track of the page is the sample
-if (loadedOnHome && homeScreen === 'result') {
-  player.load(track);
+if (isOwnRecording) {
+  player.load(ownTrack);
 } else {
-  document.getElementById('sample-meta').textContent = `${track.title}, ${formatTime(track.duration)}`;
-  drawSample();
-  if (!loadedOnHome) {
+  document.getElementById('sample-meta').textContent = `${pageTrack.title}, ${formatTime(pageTrack.duration)}`;
+  homeDisc.setLabel(discLabel(pageTrack));
+  homeDisc.showIdle(sampleText());
+  if (loadedOnHome) {
+    disc.arrive();
+  } else {
     homeScreen = 'start';
-    player.load(track);
+    player.load(pageTrack);
   }
 }

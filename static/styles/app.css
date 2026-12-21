@@ -42,7 +42,36 @@
   width: var(--disc);
   height: var(--disc);
   transform: translateY(-50%);
+}
+
+#disc div,
+#disc svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
+}
+
+#disc-spin,
+#disc-arm {
+  will-change: transform;
+}
+
+#disc-arm {
+  pointer-events: none;
+}
+
+/* Sideways the hand turns the record, up and down it still scrolls the page */
+#disc.is-playable {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#disc.is-held {
+  cursor: grabbing;
 }
 
 .screen {
@@ -96,6 +125,34 @@ h1,
 
 /* ---------- Start ---------- */
 
+.screen-start h1 {
+  transition: font-size .45s cubic-bezier(.2, .8, .3, 1);
+}
+
+/* With a file chosen, the page makes room for converting it */
+.intro {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows .45s cubic-bezier(.2, .8, .3, 1), visibility .45s;
+}
+
+.intro > div {
+  min-height: 0;
+  overflow: hidden;
+  /* Room for the focus ring of the button */
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+[data-file-chosen] .intro {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+[data-file-chosen] .screen-start h1 {
+  font-size: 42px;
+}
+
 .lead {
   max-width: 34ch;
   margin-top: 20px;
@@ -108,6 +165,7 @@ h1,
   align-items: center;
   gap: 18px;
   margin-top: 36px;
+  padding-bottom: 6px;
 }
 
 .sample-meta {
@@ -254,12 +312,6 @@ input[type="checkbox"]:disabled + label {
   margin-top: 22px;
 }
 
-/* With a file chosen, converting it is the main action */
-.screen-start:has(#convert:not([hidden])) .sample .btn:not(:hover) {
-  background: none;
-  color: var(--vinyl);
-}
-
 @media (hover: hover) {
   .file-label:hover {
     text-decoration-thickness: 3px;
@@ -322,9 +374,16 @@ input[type="checkbox"]:disabled + label {
   overflow-wrap: anywhere;
 }
 
+.cutting-left {
+  min-height: 1.5em;
+  margin-top: 12px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
 #cutting-meta {
   max-width: 470px;
-  margin-top: 12px;
+  margin-top: 2px;
   font-size: 15px;
 }
 
@@ -389,7 +448,7 @@ input[type="checkbox"]:disabled + label {
 /* The phrase changes while playing: the reserved lines keep the controls still */
 .reading {
   max-width: 470px;
-  min-height: 7.5em;
+  min-height: 5em;
   margin-top: 16px;
   font: italic 400 38px/1.25 var(--serif);
   overflow-wrap: anywhere;
@@ -442,6 +501,27 @@ input[type="checkbox"]:disabled + label {
   display: block;
 }
 
+.skip {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.skip svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.skip text {
+  fill: currentColor;
+  font: 700 11px var(--sans);
+}
+
 .time {
   font-size: 22px;
   font-weight: 700;
@@ -451,6 +531,8 @@ input[type="checkbox"]:disabled + label {
 
 .speed {
   display: flex;
+  width: fit-content;
+  margin-top: 18px;
   border: 2px solid var(--vinyl);
   border-radius: 2px;
 }
@@ -526,6 +608,10 @@ input[type="checkbox"]:disabled + label {
     color: var(--label);
   }
 
+  .skip:hover {
+    color: var(--pine);
+  }
+
   .speed button:hover:enabled:not([aria-pressed="true"]) {
     background: var(--line);
   }
@@ -556,9 +642,25 @@ input[type="checkbox"]:disabled + label {
 }
 
 .disc-text {
-  fill: #C9CFC9;
+  fill: var(--groove);
   font: 500 14.5px var(--sans);
   letter-spacing: .02em;
+}
+
+.disc-text [data-ink="current"] {
+  fill: var(--label);
+}
+
+.disc-text [data-ink="ahead"] {
+  fill: var(--grey);
+}
+
+.disc-text [data-ink="uncut"] {
+  fill: none;
+}
+
+.disc-text [data-pointed]:not([data-ink="current"]) {
+  fill: var(--label);
 }
 
 .disc-label {
@@ -578,6 +680,28 @@ input[type="checkbox"]:disabled + label {
 
 .disc-hole {
   fill: var(--sage);
+}
+
+.disc-arm-edge {
+  stroke: var(--line);
+  stroke-width: 12;
+}
+
+.disc-arm-tube {
+  stroke: var(--vinyl);
+  stroke-width: 4;
+}
+
+.disc-arm-pivot {
+  fill: var(--vinyl);
+  stroke: var(--line);
+  stroke-width: 7;
+}
+
+.disc-arm-head {
+  fill: var(--label);
+  stroke: var(--vinyl);
+  stroke-width: 3;
 }
 
 /* ---------- Short windows ---------- */
@@ -607,6 +731,10 @@ input[type="checkbox"]:disabled + label {
     margin-top: 22px;
   }
 
+  [data-file-chosen] .screen-start h1 {
+    font-size: 38px;
+  }
+
   .reading {
     font-size: 32px;
   }
@@ -623,7 +751,7 @@ input[type="checkbox"]:disabled + label {
   .layout {
     --gutter: 20px;
     --disc: clamp(460px, 143.6vw, 560px);
-    --deck: min(92px + .568 * var(--disc), 72vh);
+    --deck: min(76px + .42 * var(--disc), 72vh);
 
     display: flex;
     flex-direction: column;
@@ -656,7 +784,7 @@ input[type="checkbox"]:disabled + label {
   }
 
   #disc {
-    top: 92px;
+    top: 76px;
     left: 50%;
     transform: translateX(-50%);
   }
@@ -671,9 +799,17 @@ input[type="checkbox"]:disabled + label {
     font-size: 17px;
   }
 
+  [data-file-chosen] .screen-start h1 {
+    font-size: 32px;
+  }
+
   .sample {
-    flex-wrap: wrap;
+    gap: 14px;
     margin-top: 22px;
+  }
+
+  .sample .btn {
+    flex: none;
   }
 
   .meter {
@@ -697,7 +833,7 @@ input[type="checkbox"]:disabled + label {
   }
 
   .controls {
-    gap: 14px;
+    gap: 10px;
     margin-top: 16px;
   }
 

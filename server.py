@@ -125,6 +125,14 @@ def home():
     return render_app("start", load_sample_track())
 
 
+@app.route("/track")
+def track():
+    recording = load_session_track()
+    if recording is None:
+        return jsonify(error="No recording"), 404
+    return jsonify(recording)
+
+
 @app.route("/sample")
 def sample():
     return render_app("result", load_sample_track())

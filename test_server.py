@@ -52,6 +52,17 @@ def test_ai_toggle_only_when_available(client, available):
     assert "OPENAI_API_KEY" not in html
 
 
+def test_track_returns_only_the_session_recording(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    recording = build_track("notes.pdf", "notes.pdf", "British English", [{"text": "Hi there", "duration": 1.0}])
+    save_track(recording, tmp_path / "job-1.json")
+    assert client.get("/track").status_code == 404
+    with client.session_transaction() as sess:
+        sess["job_id"] = "job-1"
+    response = client.get("/track")
+    assert response.get_json() == {**recording, "audio_url": "/static/assets/job-1.mp3"}
+
+
 # ── Upload route ──────────────────────────────────────────────────────────────
 
 @patch("server.threading.Thread")

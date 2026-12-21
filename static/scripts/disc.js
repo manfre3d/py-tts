@@ -259,6 +259,7 @@ export function createDisc(root) {
       point(-1);
       root.setPointerCapture(event.pointerId);
       root.classList.add('is-held');
+      disc.hideHint();
       listener.onGrab();
     }
     const { angle } = handAngle(event);
@@ -355,6 +356,11 @@ export function createDisc(root) {
       const next = { rotation: needleAngle(head) - angle, radius: head, lift: Number(lifted) };
       const jumped = !hand?.turning && Math.abs(next.rotation - target.rotation) > JUMP_DEGREES;
       moveTo(next, changed || jumped ? GLIDE_MS : next.lift !== target.lift ? LIFT_MS : 0);
+    },
+
+    /** The visitor has turned the record, or has had time to read that it can be turned. */
+    hideHint() {
+      root.classList.add('is-hint-done');
     },
 
     /** Callbacks for the hand on the record: onGrab(), onTurn(char), onRelease(), onPick(char). */

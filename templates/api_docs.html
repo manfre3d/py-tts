@@ -6,7 +6,10 @@
 <div class="docs">
   <header class="topbar">
     <a class="brand" href="/">PDF to Speech</a>
-    <a class="topbar-link" href="/">Back to the app</a>
+    <nav class="topbar-links">
+      <a class="topbar-link" href="/privacy">Privacy</a>
+      <a class="topbar-link" href="/">Back to the app</a>
+    </nav>
   </header>
 
   <main>
@@ -23,6 +26,7 @@
       <div>
         <p>Converts a file to speech. The request is <code>multipart/form-data</code> and the response is the MP3 itself, as <code>audio/mpeg</code>.</p>
         <p>The answer arrives when the whole recording is finished. The text is recorded in parts of up to 500 characters, one after the other, so long documents take longer.</p>
+        <p>The text is sent to Google to create the voice, so don't send confidential documents. See <a href="/privacy">Privacy</a>.</p>
       </div>
       <div>
         <h3>Example</h3>

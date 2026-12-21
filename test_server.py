@@ -23,14 +23,14 @@ def test_home_starts_with_the_sample_track(client):
 
 
 def test_home_shows_the_session_track(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    monkeypatch.setattr("recordings.RECORDINGS_DIR", str(tmp_path))
     track = build_track("notes.pdf", "notes.pdf", "British English", [{"text": "Hi there", "duration": 1.0}])
     save_track(track, tmp_path / "job-1.json")
     with client.session_transaction() as sess:
         sess["job_id"] = "job-1"
     html = client.get("/").get_data(as_text=True)
     assert 'data-screen="result"' in html
-    assert "assets/job-1.mp3" in html
+    assert "/recordings/job-1.mp3" in html
 
 
 def test_sample_opens_the_player_without_calling_gtts(client):
@@ -53,14 +53,63 @@ def test_ai_toggle_only_when_available(client, available):
 
 
 def test_track_returns_only_the_session_recording(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    monkeypatch.setattr("recordings.RECORDINGS_DIR", str(tmp_path))
     recording = build_track("notes.pdf", "notes.pdf", "British English", [{"text": "Hi there", "duration": 1.0}])
     save_track(recording, tmp_path / "job-1.json")
     assert client.get("/track").status_code == 404
     with client.session_transaction() as sess:
         sess["job_id"] = "job-1"
     response = client.get("/track")
-    assert response.get_json() == {**recording, "audio_url": "/static/assets/job-1.mp3"}
+    assert response.get_json() == {**recording, "audio_url": "/recordings/job-1.mp3"}
+
+
+# ── Privacy ───────────────────────────────────────────────────────────────────
+
+def test_recording_is_served_only_to_its_session(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("recordings.RECORDINGS_DIR", str(tmp_path))
+    (tmp_path / "job-1.mp3").write_bytes(b"0123456789")
+    assert client.get("/recordings/job-1.mp3").status_code == 404
+    with client.session_transaction() as sess:
+        sess["job_id"] = "job-1"
+    response = client.get("/recordings/job-1.mp3", headers={"Range": "bytes=2-4"})
+    assert response.status_code == 206
+    assert response.data == b"234"
+    assert "private" in response.headers["Cache-Control"]
+    assert "Content-Disposition" not in response.headers
+
+
+@patch("server.threading.Thread", return_value=MagicMock())
+def test_new_upload_deletes_the_previous_recording(mock_thread, client, tmp_path, monkeypatch):
+    monkeypatch.setattr("recordings.RECORDINGS_DIR", str(tmp_path))
+    for name in ("job-1.mp3", "job-1.json", "job-2.mp3"):
+        (tmp_path / name).write_bytes(b"x")
+    with client.session_transaction() as sess:
+        sess["job_id"] = "job-1"
+    data = {'doc_pdf': (io.BytesIO(b"Hi there"), 'notes.txt')}
+    assert client.post("/upload", data=data, content_type='multipart/form-data').status_code == 202
+    assert [path.name for path in tmp_path.iterdir()] == ["job-2.mp3"]
+
+
+def test_visitors_are_told_where_the_text_goes(client):
+    with patch("server.ai_cleanup.is_available", return_value=True):
+        html = client.get("/").get_data(as_text=True)
+    assert "Your text is sent to Google" in html
+    assert "sends the text to OpenAI" in html
+    checkbox = html[html.index('id="use-ai-cleanup"'):].split(">")[0]
+    assert "checked" not in checkbox
+
+
+@pytest.mark.parametrize("path", ["/", "/sample", "/api-docs"])
+def test_every_page_links_to_privacy(client, path):
+    assert 'href="/privacy"' in client.get(path).get_data(as_text=True)
+
+
+def test_privacy_page_names_who_receives_the_text(client):
+    response = client.get("/privacy")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    for text in ("Google", "OpenAI", "Render", "about 2 hours", "Garante"):
+        assert text in html
 
 
 # ── Upload route ──────────────────────────────────────────────────────────────
@@ -163,7 +212,7 @@ def test_document_without_text_is_rejected(client, route):
 
 def run_worker(monkeypatch, tmp_path, **tts):
     events = []
-    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    monkeypatch.setattr("recordings.RECORDINGS_DIR", str(tmp_path))
     monkeypatch.setattr("server.push", lambda job_id, event: events.append(event))
     with patch("server.text_to_speech", **tts):
         _conversion_worker("job-1", "Hi there", "notes.pdf", "British English", False)
@@ -189,7 +238,7 @@ def test_worker_hides_technical_errors(monkeypatch, tmp_path):
 
 # ── Reset route ───────────────────────────────────────────────────────────────
 
-@patch("server.safe_delete_audio")
+@patch("server.delete_session_recording")
 def test_reset_success(mock_safe_delete, client):
     with client.session_transaction() as sess:
         sess["job_id"] = "test-job-id"
@@ -201,7 +250,7 @@ def test_reset_success(mock_safe_delete, client):
         assert "job_id" not in sess
 
 
-@patch("server.safe_delete_audio")
+@patch("server.delete_session_recording")
 def test_reset_when_no_session(mock_safe_delete, client):
     with client.session_transaction() as sess:
         sess.pop("job_id", None)

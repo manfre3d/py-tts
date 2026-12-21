@@ -211,6 +211,12 @@ h1,
   font-size: 15px;
 }
 
+.where {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
 .file-label {
   flex: none;
   font-weight: 700;

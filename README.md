@@ -36,6 +36,12 @@ gTTS returns no word timings. The current word is estimated from the position in
 proportion to its characters, so it can run slightly ahead of or behind the voice. The duration of each part
 is known, so the error does not build up over the document.
 
+### Where the text goes
+
+gTTS sends the whole text of a document to Google Translate, through an undocumented endpoint and with no data
+processing agreement. AI cleanup, off unless the visitor asks for it, sends the text to OpenAI. The page says so before
+a file is chosen, and `/privacy` gives the details: if you run your own copy, replace the name and the contact there.
+
 ## Getting Started
 
 ### Prerequisites
@@ -59,7 +65,7 @@ Create a `.env` file in the project root:
 
 | Variable | Required | Description |
 |---|---|---|
-| `SECRET_KEY` | Yes (prod) | Flask session secret key. If unset, the app warns and falls back to an insecure dev key |
+| `SECRET_KEY` | Yes (prod) | Flask session secret key. If unset, the app warns and uses a random key, so sessions end when the server restarts |
 | `OPENAI_API_KEY` | No | Enables AI text cleanup via GPT-4o-mini |
 
 ### Running the app
@@ -119,8 +125,9 @@ curl -X POST http://localhost:5000/api/convert \
 ## Architecture
 
 ```
-server.py                    Flask routes: /, /sample, /track, /upload, /preview, /progress/<id> (SSE), /reset, /api/*, /api-docs
+server.py                    Flask routes: /, /sample, /track, /recordings/<id>.mp3, /privacy, /upload, /preview, /progress/<id> (SSE), /reset, /api/*, /api-docs
 utility.py                   Text extraction (PDF/DOCX/TXT), splitting, accents, gTTS pipeline
+recordings.py                Where recordings live and when they are deleted
 track.py                     Track metadata: title, accent, words, and the start and duration of each part
 jobs.py                      In-process job registry (uuid → queue.Queue)
 ai_cleanup.py                OpenAI GPT-4o-mini text normalizer, falls back to the raw text
@@ -146,7 +153,9 @@ results are concatenated byte-wise into the final MP3. Conversion time scales li
 The record holds up to 3,000 characters, depending on how wide they are. Longer documents show the stretch of text around the current word.
 
 Uploads are written to a private temporary directory and deleted right after extraction. Generated audio and its
-metadata live at `static/assets/<job_id>.mp3` and `.json`, and are deleted when the user resets.
+metadata live in `recordings/`, outside the static files, and only the session that made them can open them. They are
+deleted on reset, when the same visitor converts another file, and in any case 2 hours plus their playing time after
+they were made.
 
 ## Limitations
 
@@ -154,7 +163,7 @@ metadata live at `static/assets/<job_id>.mp3` and `.json`, and are deleted when 
   thread of the serving process. With multiple gunicorn workers, `/progress/<job_id>` may hit a worker that
   does not own the job and return 404.
 - **Ephemeral audio storage.** MP3s are written to the local filesystem; on platforms with ephemeral disks
-  they vanish on restart. Files are only cleaned up on explicit reset — abandoned sessions leave orphans.
+  they vanish on restart.
 - **A lost progress stream cannot be resumed.** The conversion goes on in the server, but the page reports an
   error and the visitor has to start again.
 - **SSE timeout.** The progress stream gives up after 300 s without an event and emits

@@ -6,7 +6,10 @@
   <div class="side">
     <header class="topbar">
       <a class="brand" href="/">PDF to Speech</a>
-      <a class="topbar-link" href="/api-docs">API docs</a>
+      <nav class="topbar-links">
+        <a class="topbar-link" href="/privacy">Privacy</a>
+        <a class="topbar-link" href="/api-docs">API docs</a>
+      </nav>
     </header>
 
     <main class="main">
@@ -40,6 +43,7 @@
             <input type="file" id="file-input" class="visually-hidden" name="doc_pdf" accept=".pdf,.txt,.docx" />
             <label for="file-input" id="file-label" class="file-label">Choose a file</label>
           </div>
+          <p class="where">Your text is sent to Google to create the voice. Don't upload confidential documents.</p>
 
           <div class="field">
             <label for="voice">Accent</label>
@@ -52,8 +56,8 @@
 
           {% if ai_available %}
           <div class="field">
-            <input type="checkbox" id="use-ai-cleanup" name="use_ai_cleanup" value="true" checked />
-            <label for="use-ai-cleanup">Remove headers and page numbers with AI</label>
+            <input type="checkbox" id="use-ai-cleanup" name="use_ai_cleanup" value="true" />
+            <label for="use-ai-cleanup">Clean up with AI (sends the text to OpenAI)</label>
           </div>
           {% endif %}
 

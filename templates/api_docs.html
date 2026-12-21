@@ -1,108 +1,112 @@
 {% extends "base.html" %}
+{% block title %}API reference, PDF to Speech{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='styles/docs.css') }}" />{% endblock %}
+
 {% block content %}
-<div class="container py-5" style="max-width:860px;">
-    <div class="mb-4">
-        <a href="/" class="small" style="color:#F0EAD6;opacity:0.7;text-decoration:none;">&#8592; Back to App</a>
-    </div>
+<div class="docs">
+  <header class="topbar">
+    <a class="brand" href="/">PDF to Speech</a>
+    <a class="topbar-link" href="/">Back to the app</a>
+  </header>
 
-    <h1 class="mb-1">API Reference</h1>
-    <p class="lead mb-5" style="opacity:0.7;">
-        py-tts exposes a lightweight REST API for programmatic text-to-speech conversion.
-    </p>
+  <main>
+    <h1>API reference</h1>
+    <p class="docs-lead">Send a PDF, Word or text file and get an MP3 back. No key and no account needed.</p>
 
-    <!-- Base URL -->
-    <div class="mb-5">
-        <h5 class="mb-2">Base URL</h5>
-        <pre class="rounded p-3" style="background:rgba(0,0,0,0.5);font-size:0.9rem;">https://py-tts.onrender.com</pre>
-    </div>
+    <section>
+      <h2>Base URL</h2>
+      <pre class="docs-wide">https://py-tts.onrender.com</pre>
+    </section>
 
-    <!-- GET /api/voices -->
-    <div class="rounded p-4 mb-4" style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);">
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="badge" style="background:#1565c0;font-size:0.8rem;">GET</span>
-            <code style="font-size:1rem;">/api/voices</code>
-        </div>
-        <p class="mb-3" style="opacity:0.8;">Returns the list of available TTS voices.</p>
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Example</h6>
-        <pre class="rounded p-3 mb-3" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">curl {{ request.host_url }}api/voices</pre>
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Response</h6>
-        <pre class="rounded p-3 mb-0" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">{{ '{"voices": ' + voices | tojson + '}' }}</pre>
-    </div>
-
-    <!-- GET /api/status -->
-    <div class="rounded p-4 mb-4" style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);">
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="badge" style="background:#1565c0;font-size:0.8rem;">GET</span>
-            <code style="font-size:1rem;">/api/status</code>
-        </div>
-        <p class="mb-3" style="opacity:0.8;">Reports whether AI text cleanup is available (requires <code>OPENAI_API_KEY</code>).</p>
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Example</h6>
-        <pre class="rounded p-3 mb-3" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">curl {{ request.host_url }}api/status</pre>
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Response</h6>
-        <pre class="rounded p-3 mb-0" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">{"ai_available": true}</pre>
-    </div>
-
-    <!-- POST /api/convert -->
-    <div class="rounded p-4 mb-4" style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);">
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="badge" style="background:#2e7d32;font-size:0.8rem;">POST</span>
-            <code style="font-size:1rem;">/api/convert</code>
-        </div>
-        <p class="mb-3" style="opacity:0.8;">
-            Converts a PDF, DOCX, or TXT file to MP3. Accepts <code>multipart/form-data</code>.
-            Returns the MP3 file directly as <code>audio/mpeg</code>.
-        </p>
-
-        <h6 class="mb-2 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Parameters</h6>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm table-dark table-bordered" style="font-size:0.85rem;">
-                <thead>
-                    <tr>
-                        <th>Field</th>
-                        <th>Type</th>
-                        <th>Required</th>
-                        <th>Description</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td><code>file</code></td>
-                        <td>File</td>
-                        <td>Yes</td>
-                        <td>PDF, DOCX, or TXT file (max 16 MB)</td>
-                    </tr>
-                    <tr>
-                        <td><code>voice</code></td>
-                        <td>String</td>
-                        <td>No</td>
-                        <td>TTS voice name (default: <code>Matthew</code>). See <code>/api/voices</code>.</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Example</h6>
-        <pre class="rounded p-3 mb-3" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">curl -X POST {{ request.host_url }}api/convert \
+    <section>
+      <h2>POST <code>/api/convert</code></h2>
+      <div>
+        <p>Converts a file to speech. The request is <code>multipart/form-data</code> and the response is the MP3 itself, as <code>audio/mpeg</code>.</p>
+        <p>The answer arrives when the whole recording is finished. The text is recorded in parts of up to 500 characters, one after the other, so long documents take longer.</p>
+      </div>
+      <div>
+        <h3>Example</h3>
+        <pre>curl -X POST {{ request.host_url }}api/convert \
   -F "file=@document.pdf" \
-  -F "voice=Joanna" \
-  --output audio.mp3</pre>
+  -F "voice=British English" \
+  --fail --output audio.mp3</pre>
+      </div>
 
-        <h6 class="mb-1 small text-uppercase" style="opacity:0.5;letter-spacing:.05em;">Error responses</h6>
-        <pre class="rounded p-3 mb-0" style="background:rgba(0,0,0,0.5);font-size:0.82rem;">400  {"error": "Unsupported file type. Accepted: pdf, txt, docx"}
-400  {"error": "Unknown voice. Supported voices: [...]"}
-500  {"error": "&lt;message&gt;"}</pre>
-    </div>
+      <div class="docs-wide">
+        <h3>Fields</h3>
+        <table>
+          <thead>
+            <tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Value</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>file</code></th>
+              <td>Yes</td>
+              <td>A PDF, DOCX or TXT file, up to 16 MB</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>voice</code></th>
+              <td>No</td>
+              <td>One of the accents below, spelled exactly like this. Default: <code>American English</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-    <!-- Notes -->
-    <div class="rounded p-4" style="background:rgba(46,125,50,0.15);border:1px solid rgba(46,125,50,0.4);">
-        <h6 class="mb-2">Notes</h6>
-        <ul class="mb-0 small" style="opacity:0.8;">
-            <li>The <code>/api/convert</code> endpoint is synchronous. Text is split into ~500-character chunks and each chunk is one TTS request, so processing time scales with document length.</li>
-            <li>AI text cleanup is <strong>not</strong> applied to API requests — it is a web-interface option only.</li>
-            <li>For real-time progress updates, use the web interface which streams progress via Server-Sent Events.</li>
-            <li>Uploads larger than 16 MB are rejected by the server with <code>413</code>.</li>
-            <li>No authentication is required. Rate limiting is enforced by the underlying gTTS (Google Translate) endpoint.</li>
-        </ul>
-    </div>
+      <div class="docs-wide">
+        <h3>Accents</h3>
+        <p>The voice names used by earlier versions still work and give the matching accent.</p>
+        <table>
+          <thead>
+            <tr><th scope="col">Accent</th><th scope="col">Earlier names</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>American English</code></th><td><code>Matthew</code>, <code>Joanna</code>, <code>Joey</code></td></tr>
+            <tr><th scope="row"><code>British English</code></th><td><code>Amy</code>, <code>Brian</code>, <code>Emma</code></td></tr>
+            <tr><th scope="row"><code>Australian English</code></th><td><code>Russell</code>, <code>Nicole</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="docs-wide">
+        <h3>Errors</h3>
+        <p>Errors are JSON, <code>{"error": "message"}</code>, except <code>413</code>, which is an HTML page.</p>
+        <table>
+          <thead>
+            <tr><th scope="col">Status</th><th scope="col">When</th><th scope="col">What to do</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>400</code></th><td>The file is missing or is not a PDF, DOCX or TXT, or the voice is unknown</td><td>Correct the request</td></tr>
+            <tr><th scope="row"><code>413</code></th><td>The request is larger than 16 MB</td><td>Send a smaller file</td></tr>
+            <tr><th scope="row"><code>422</code></th><td>The file cannot be read, or has no readable text, like a scanned PDF</td><td>Send a file with selectable text</td></tr>
+            <tr><th scope="row"><code>500</code></th><td>The conversion failed</td><td>Try again later</td></tr>
+            <tr><th scope="row"><code>503</code></th><td>The voice service is busy</td><td>Try again in a minute</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>GET <code>/api/voices</code></h2>
+      <p>Lists the accents that <code>/api/convert</code> accepts.</p>
+      <div>
+        <h3>Example</h3>
+        <pre>curl {{ request.host_url }}api/voices</pre>
+        <h3>Response</h3>
+        <pre>{"voices": {{ voices | tojson }}}</pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>GET <code>/api/status</code></h2>
+      <p>Tells whether this server can remove headers and page numbers with AI. The option exists only on the web page: <code>/api/convert</code> always reads the text as it is in the file.</p>
+      <div>
+        <h3>Example</h3>
+        <pre>curl {{ request.host_url }}api/status</pre>
+        <h3>Response</h3>
+        <pre>{"ai_available": true}</pre>
+      </div>
+    </section>
+  </main>
 </div>
 {% endblock %}

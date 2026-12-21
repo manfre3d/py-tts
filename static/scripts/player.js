@@ -1,0 +1,131 @@
+import { createTimeline } from './timeline.js';
+
+const ARROW_KEY_SECONDS = 5;
+const ARROW_DIRECTION = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+
+export function formatTime(seconds) {
+  const whole = Math.floor(seconds);
+  const pad = (value) => String(value).padStart(2, '0');
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole / 60) % 60;
+  return hours ? `${hours}:${pad(minutes)}:${pad(whole % 60)}` : `${minutes}:${pad(whole % 60)}`;
+}
+
+export function formatWords(count) {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'word' : 'words'}`;
+}
+
+export function discLabel({ filename, accent, words, duration }) {
+  return {
+    name: filename,
+    detail: `${accent}, ${formatWords(words)}`,
+    side: duration ? `Side A, ${formatTime(duration)}` : 'Side A',
+  };
+}
+
+export function mp3Name(filename) {
+  return filename.replace(/\.[^.]+$/, '') + '.mp3';
+}
+
+export function createPlayer(disc, { onError }) {
+  const byId = (id) => document.getElementById(id);
+  const audio = byId('audio');
+  const play = byId('play');
+  const seek = byId('seek');
+  const speedButtons = [...byId('speed').children];
+  const reading = byId('reading');
+  const [before, current, after] = ['before', 'word', 'after'].map((name) => reading.querySelector(`.reading-${name}`));
+
+  let track;
+  let timeline;
+  let shownWord;
+  let shownTime;
+
+  function render() {
+    const seconds = audio.ended ? track.duration : Math.min(audio.currentTime, track.duration);
+    seek.value = seconds;
+    const time = formatTime(seconds);
+    if (time !== shownTime) {
+      shownTime = time;
+      byId('time-current').textContent = time;
+      seek.setAttribute('aria-valuetext', `${time} of ${formatTime(track.duration)}`);
+    }
+    const word = timeline.wordAt(seconds);
+    if (word !== shownWord) {
+      shownWord = word;
+      const phrase = timeline.phraseAt(word);
+      before.textContent = timeline.text.slice(phrase.start, word.start);
+      current.textContent = timeline.text.slice(word.start, word.end);
+      after.textContent = timeline.text.slice(word.end, phrase.end);
+      disc.showPlaying(timeline.text, word);
+    }
+  }
+
+  // timeupdate fires about 4 times a second, too few to follow single words
+  function follow() {
+    render();
+    if (!audio.paused) requestAnimationFrame(follow);
+  }
+
+  function showPlayState() {
+    play.classList.toggle('is-playing', !audio.paused);
+    play.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
+  }
+
+  function start() {
+    // A failed load is reported by the error event, an interrupted one needs no message
+    audio.play().catch(() => {});
+  }
+
+  function seekTo(seconds) {
+    audio.currentTime = Math.min(Math.max(seconds, 0), track.duration);
+    render();
+  }
+
+  play.addEventListener('click', () => (audio.paused ? start() : audio.pause()));
+  audio.addEventListener('play', () => {
+    showPlayState();
+    follow();
+  });
+  audio.addEventListener('pause', showPlayState);
+  for (const type of ['timeupdate', 'seeked', 'ended']) audio.addEventListener(type, render);
+  audio.addEventListener('error', () => {
+    showPlayState();
+    onError('The recording could not be loaded. Reload the page, or convert the file again.');
+  });
+
+  seek.addEventListener('input', () => seekTo(seek.valueAsNumber));
+  seek.addEventListener('keydown', (event) => {
+    const direction = ARROW_DIRECTION[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    seekTo(audio.currentTime + direction * ARROW_KEY_SECONDS);
+  });
+
+  for (const button of speedButtons) {
+    button.addEventListener('click', () => {
+      // Loading a source resets playbackRate to defaultPlaybackRate
+      audio.defaultPlaybackRate = audio.playbackRate = Number(button.dataset.rate);
+      for (const other of speedButtons) other.setAttribute('aria-pressed', String(other === button));
+    });
+  }
+
+  return {
+    load(newTrack) {
+      track = newTrack;
+      timeline = createTimeline(track);
+      shownWord = shownTime = undefined;
+      audio.src = track.audio_url;
+      seek.max = track.duration;
+      byId('track-title').textContent = track.title;
+      byId('time-total').textContent = formatTime(track.duration);
+      const download = byId('download');
+      download.href = track.audio_url;
+      download.download = mp3Name(track.filename);
+      disc.setLabel(discLabel(track));
+      render();
+    },
+    play: start,
+    pause: () => audio.pause(),
+  };
+}

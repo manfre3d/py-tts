@@ -40,7 +40,7 @@ is known, so the error does not build up over the document.
 
 gTTS sends the whole text of a document to Google Translate, through an undocumented endpoint and with no data
 processing agreement. AI cleanup, off unless the visitor asks for it, sends the text to OpenAI. The page says so before
-a file is chosen, and `/privacy` gives the details: if you run your own copy, replace the name and the contact there.
+a file is chosen, and `/privacy` gives the details: if you run your own copy, replace the contact there.
 
 ## Getting Started
 

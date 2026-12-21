@@ -112,6 +112,20 @@ def test_privacy_page_names_who_receives_the_text(client):
         assert text in html
 
 
+# ── Metadata ──────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("path, title", [
+    ("/", "Viva Voce: listen to your documents"),
+    ("/privacy", "Privacy, Viva Voce"),
+    ("/api-docs", "API reference, Viva Voce"),
+])
+def test_link_previews_describe_their_own_page(client, path, title):
+    html = client.get(path).get_data(as_text=True)
+    assert f"<title>{title}</title>" in html
+    assert f'<meta property="og:title" content="{title}" />' in html
+    assert f'<link rel="canonical" href="https://py-tts.onrender.com{path}" />' in html
+
+
 # ── Upload route ──────────────────────────────────────────────────────────────
 
 @patch("server.threading.Thread")

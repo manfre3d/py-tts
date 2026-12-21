@@ -1,41 +1,55 @@
 import io
-import os
 import pytest
 from unittest.mock import patch, MagicMock
 from werkzeug.datastructures import FileStorage
-from server import app
+from server import app, _conversion_worker
+from track import build_track, save_track
+from utility import VoiceServiceBusy
 
 
 @pytest.fixture
 def client():
     app.config['TESTING'] = True
-    app.config['UPLOAD_FOLDER'] = '/tmp/test_uploads'
-    os.makedirs('/tmp/test_uploads', exist_ok=True)
     with app.test_client() as client:
         yield client
 
 
-# ── Home route ────────────────────────────────────────────────────────────────
+# ── Home and sample routes ────────────────────────────────────────────────────
 
-@patch("server.render_template")
-@patch("server.os.path.isfile", return_value=False)
-def test_home_no_upload_returns_page(mock_isfile, mock_render_template, client):
-    mock_render_template.return_value = "rendered"
-    response = client.get("/")
-    mock_render_template.assert_called_once()
-    assert response.data == b"rendered"
+def test_home_starts_with_the_sample_track(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-screen="start"' in html
+    assert "samples/alice/alice.mp3" in html
 
 
-@patch("server.render_template")
-@patch("server.os.path.isfile", return_value=True)
-def test_home_with_job_id_shows_player(mock_isfile, mock_render_template, client):
+def test_home_shows_the_session_track(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    track = build_track("notes.pdf", "notes.pdf", "British English", [{"text": "Hi there", "duration": 1.0}])
+    save_track(track, tmp_path / "job-1.json")
     with client.session_transaction() as sess:
-        sess["job_id"] = "test-job-id"
-    mock_render_template.return_value = "rendered"
-    response = client.get("/")
-    mock_render_template.assert_called_once()
-    call_kwargs = mock_render_template.call_args[1]
-    assert call_kwargs["has_uploaded"] is True
+        sess["job_id"] = "job-1"
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-screen="result"' in html
+    assert "assets/job-1.mp3" in html
+
+
+def test_sample_opens_the_player_without_calling_gtts(client):
+    with patch("utility.gTTS") as gtts:
+        html = client.get("/sample").get_data(as_text=True)
+    assert 'data-screen="result"' in html
+    gtts.assert_not_called()
+
+
+def test_sample_files_are_served(client):
+    assert client.get("/static/samples/alice/alice.mp3").status_code == 200
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_ai_toggle_only_when_available(client, available):
+    with patch("server.ai_cleanup.is_available", return_value=available):
+        html = client.get("/").get_data(as_text=True)
+    assert ('id="use-ai-cleanup"' in html) is available
+    assert "OPENAI_API_KEY" not in html
 
 
 # ── Upload route ──────────────────────────────────────────────────────────────
@@ -61,10 +75,10 @@ def test_upload_post_exception(mock_extract_text, client):
     with patch.object(FileStorage, 'save'):
         data = {'doc_pdf': (io.BytesIO(b"fake pdf content"), 'test.pdf')}
         response = client.post("/upload", data=data, content_type='multipart/form-data')
-    assert response.status_code == 500
+    assert response.status_code == 422
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert "PDF error" in json_data["message"]
+    assert "PDF error" not in json_data["message"]
 
 
 def test_upload_rejects_unsupported_type(client):
@@ -106,8 +120,7 @@ def test_preview_returns_text(mock_extract_text, client):
     assert response.status_code == 200
     json_data = response.get_json()
     assert json_data["success"] is True
-    assert "preview" in json_data
-    assert "word_count" in json_data
+    assert json_data["parts"] == ["Hello world this is preview text"]
     assert json_data["word_count"] == 6
 
 
@@ -118,14 +131,49 @@ def test_preview_rejects_unsupported_type(client):
     assert response.get_json()["success"] is False
 
 
-@patch("server.extract_text")
-def test_preview_text_truncated_to_500_chars(mock_extract_text, client):
-    mock_extract_text.return_value = "A" * 1000
-    with patch.object(FileStorage, 'save'):
-        data = {'doc_pdf': (io.BytesIO(b"fake pdf content"), 'test.pdf')}
-        response = client.post("/preview", data=data, content_type='multipart/form-data')
-    json_data = response.get_json()
-    assert len(json_data["preview"]) <= 500
+@patch("server.extract_text", return_value="word " * 300)
+def test_preview_returns_part_boundaries(mock_extract_text, client):
+    data = {'doc_pdf': (io.BytesIO(b"text"), 'test.txt')}
+    response = client.post("/preview", data=data, content_type='multipart/form-data')
+    parts = response.get_json()["parts"]
+    assert len(parts) == 3
+    assert all(len(part) <= 500 for part in parts)
+
+
+@pytest.mark.parametrize("route", ["/preview", "/upload"])
+def test_document_without_text_is_rejected(client, route):
+    data = {'doc_pdf': (io.BytesIO(b"  \n "), 'scan.txt')}
+    response = client.post(route, data=data, content_type='multipart/form-data')
+    assert response.status_code == 422
+    assert response.get_json()["message"] == "There is no readable text in this file."
+
+
+# ── Conversion worker ─────────────────────────────────────────────────────────
+
+def run_worker(monkeypatch, tmp_path, **tts):
+    events = []
+    monkeypatch.setattr("server.AUDIO_DIR", str(tmp_path))
+    monkeypatch.setattr("server.push", lambda job_id, event: events.append(event))
+    with patch("server.text_to_speech", **tts):
+        _conversion_worker("job-1", "Hi there", "notes.pdf", "British English", False)
+    return events
+
+
+def test_worker_saves_the_track(monkeypatch, tmp_path):
+    events = run_worker(monkeypatch, tmp_path, return_value=[{"text": "Hi there", "duration": 1.0}])
+    assert events == [{"parts": ["Hi there"]}, {"done": True}]
+    assert (tmp_path / "job-1.json").exists()
+
+
+def test_worker_reports_a_busy_voice_service(monkeypatch, tmp_path):
+    events = run_worker(monkeypatch, tmp_path, side_effect=VoiceServiceBusy())
+    assert events[-1] == {"error": "The voice service is busy. Try again in a minute.", "code": "busy"}
+
+
+def test_worker_hides_technical_errors(monkeypatch, tmp_path):
+    events = run_worker(monkeypatch, tmp_path, side_effect=RuntimeError("secret path"))
+    assert events[-1]["code"] == "failed"
+    assert "secret path" not in events[-1]["error"]
 
 
 # ── Reset route ───────────────────────────────────────────────────────────────
@@ -157,9 +205,7 @@ def test_reset_when_no_session(mock_safe_delete, client):
 def test_api_voices_returns_list(client):
     response = client.get("/api/voices")
     assert response.status_code == 200
-    json_data = response.get_json()
-    assert "voices" in json_data
-    assert "Matthew" in json_data["voices"]
+    assert response.get_json()["voices"] == ["British English", "American English", "Australian English"]
 
 
 def test_api_status_returns_bool(client):
@@ -168,3 +214,30 @@ def test_api_status_returns_bool(client):
     json_data = response.get_json()
     assert "ai_available" in json_data
     assert isinstance(json_data["ai_available"], bool)
+
+
+def convert(client, voice):
+    data = {'file': (io.BytesIO(b"Hi there"), 'notes.txt'), 'voice': voice}
+    return client.post("/api/convert", data=data, content_type='multipart/form-data')
+
+
+@pytest.mark.parametrize("voice, accent", [("Amy", "British English"), ("Australian English", "Australian English")])
+def test_api_convert_accepts_accents_and_legacy_names(client, voice, accent):
+    def fake_tts(text, used_accent, output_path):
+        assert used_accent == accent
+        with open(output_path, "wb") as f:
+            f.write(b"mp3")
+
+    with patch("server.text_to_speech", side_effect=fake_tts):
+        response = convert(client, voice)
+    assert response.status_code == 200
+    assert response.data == b"mp3"
+
+
+def test_api_convert_rejects_unknown_voice(client):
+    assert convert(client, "Nobody").status_code == 400
+
+
+def test_api_convert_busy_returns_503(client):
+    with patch("server.text_to_speech", side_effect=VoiceServiceBusy()):
+        assert convert(client, "Amy").status_code == 503

@@ -14,6 +14,7 @@ const notice = document.getElementById('notice');
 // underneath: its notice and its drawing are kept, and shown when the visitor comes back.
 let homeScreen = body.dataset.screen;
 let homeNotice = null;
+let recordReady = false;
 const homeDrawing = {};
 const onHome = () => location.pathname !== SAMPLE_PATH;
 const loadedOnHome = onHome();
@@ -57,8 +58,17 @@ function setHomeScreen(screen) {
   if (onHome()) show(screen);
 }
 
+function openRecord() {
+  recordReady = true;
+  if (onHome()) location.assign('/');
+}
+
 function showHome() {
   player.pause();
+  if (recordReady) {
+    openRecord();
+    return;
+  }
   homeDrawing.label();
   homeDrawing.text();
   show(homeScreen);
@@ -83,7 +93,7 @@ createUpload(homeDisc, {
     setHomeScreen('processing');
   },
   onEvent: cutting.handle,
-  onDone: () => location.assign('/'),
+  onDone: openRecord,
   onError(error) {
     if (homeScreen === 'processing') setHomeScreen('start');
     setHomeNotice(error);
@@ -104,8 +114,10 @@ for (const link of document.querySelectorAll('[data-play-sample]')) {
 addEventListener('popstate', () => (onHome() ? showHome() : showSample()));
 
 document.getElementById('reset').addEventListener('click', async () => {
-  if (loadedOnHome && !onHome()) {
-    history.back();
+  // On the sample, a reset would delete the visitor's own recording
+  if (!onHome()) {
+    if (loadedOnHome) history.back();
+    else location.assign('/');
     return;
   }
   try {

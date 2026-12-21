@@ -9,7 +9,7 @@
 ## Features
 
 - **The document as a record**: the text is engraved on a spiral and turns under the needle, word by word, while the MP3 plays
-- **A record you can touch**: click a word to hear it from there, or turn the record to move back and forth
+- **A record you can touch**: click a word to hear it from there, or turn the record to move back and forth; an arrow on the record says so at first
 - **Sample without keys or network**: `/sample` opens a recording that ships with the repo
 - **Real-time progress** via Server-Sent Events: the needle cuts the text word by word, with the time left
 - **Three English accents**: British, American, Australian

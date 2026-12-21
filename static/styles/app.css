@@ -58,8 +58,28 @@
   will-change: transform;
 }
 
-#disc-arm {
+#disc-arm,
+#disc-hint {
   pointer-events: none;
+}
+
+#disc-hint {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .3s, visibility .3s;
+}
+
+/* The first beat waits for the record to glide into place */
+#disc.is-playable:not(.is-hint-done) #disc-hint {
+  visibility: visible;
+  opacity: 1;
+  animation: hint-pulse 4.8s ease-in-out .8s backwards;
+}
+
+@keyframes hint-pulse {
+  0% { opacity: 0; }
+  20%, 60%, 100% { opacity: 1; }
+  40%, 80% { opacity: .25; }
 }
 
 /* Sideways the hand turns the record, up and down it still scrolls the page */
@@ -702,6 +722,21 @@ input[type="checkbox"]:disabled + label {
   fill: var(--label);
   stroke: var(--vinyl);
   stroke-width: 3;
+}
+
+.disc-hint-body {
+  fill: none;
+  stroke: var(--sage);
+  stroke-width: 40;
+}
+
+.disc-hint-heads {
+  fill: var(--sage);
+}
+
+.disc-hint-text {
+  fill: var(--vinyl);
+  font: 700 22px var(--sans);
 }
 
 /* ---------- Short windows ---------- */

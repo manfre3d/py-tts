@@ -1,6 +1,7 @@
 import { createTimeline } from './timeline.js';
 
 const ARROW_KEY_SECONDS = 5;
+const HINT_SECONDS = 10;
 const HAS_OWN_SPACE_KEY = 'button, a, input, select, textarea';
 const ARROW_DIRECTION = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 
@@ -26,6 +27,11 @@ export function discLabel({ filename, accent, words, duration }) {
 
 export function mp3Name(filename) {
   return filename.replace(/\.[^.]+$/, '') + '.mp3';
+}
+
+/** How much of the recording has been heard, from the TimeRanges of `audio.played`. */
+export function playedSeconds(ranges) {
+  return Array.from({ length: ranges.length }, (_, i) => ranges.end(i) - ranges.start(i)).reduce((sum, part) => sum + part, 0);
 }
 
 export function createPlayer(disc, { onError }) {
@@ -129,6 +135,9 @@ export function createPlayer(disc, { onError }) {
   });
   audio.addEventListener('pause', showPlayState);
   for (const type of ['timeupdate', 'seeked', 'ended']) audio.addEventListener(type, render);
+  audio.addEventListener('timeupdate', () => {
+    if (playedSeconds(audio.played) >= HINT_SECONDS) disc.hideHint();
+  });
   audio.addEventListener('error', () => {
     showPlayState();
     onError('The recording could not be loaded. Reload the page, or convert the file again.');
